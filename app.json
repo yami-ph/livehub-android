@@ -1,16 +1,16 @@
 {
   "expo": {
     "extra": {
-      "homepage": "https://harshdayal.dev/maglev",
+      "homepage": "https://github.com/yami-ph/livehub-android",
       "canInstallApks": true,
       "privacyUrl": "https://harshdayal.dev/maglev/privacy"
     },
-    "name": "Maglev",
-    "slug": "maglev",
+    "name": "LiveHub",
+    "slug": "livehub",
     "version": "1.6",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "scheme": "maglev",
+    "scheme": "livehub",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "splash": {
@@ -18,7 +18,7 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.maglev.client",
+      "bundleIdentifier": "com.livehub.ios",
       "icon": "./assets/icon.png"
     },
     "android": {
@@ -28,7 +28,7 @@
         "backgroundColor": "#0B2A30"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.maglev",
+      "package": "com.livehub.android",
       "permissions": [
         "INTERNET",
         "ACCESS_NETWORK_STATE",
@@ -114,7 +114,7 @@
           ]
         }
       ],
-      "versionCode": 10600
+      "versionCode": 1
     },
     "web": {
       "favicon": "./assets/favicon.png",
