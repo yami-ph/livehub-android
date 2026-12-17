@@ -9,10 +9,11 @@ Status: investigation in progress. No Streamlink Android runtime or live-session
 The current Streamlink release line requires Python 3.10+ and its runtime dependencies include:
 
 - Pure-Python packages: certifi, isodate, pycountry, PySocks, requests, trio, trio-websocket, urllib3, websocket-client.
-- Native-extension packages that need Android-compatible builds: lxml and pycryptodomex (Streamlink documents pycryptodome as its crypto dependency).
+- Native-extension packages that need Android-compatible builds: `lxml` and `pycryptodome`.
+- Streamlink's current `pyproject.toml` declares `trio >=0.22` for Python 3.12, `lxml >=5,<8`, and `pycryptodome >=3.4.3,<5`. The existing Maglev runtime check requires the `Cryptodome` namespace (normally provided by `pycryptodomex`), while Streamlink declares `pycryptodome` (the `Crypto` namespace). Treat these as distinct import/package requirements; do not assume the bundled `Cryptodome` satisfies Streamlink's `Crypto` imports.
 - Optional FFmpeg for cases where separate audio/video streams must be muxed.
 
-The Streamlink wheel itself is platform-independent, but that does not make its full dependency tree platform-independent. The native extensions are the main packaging risk.
+The Streamlink wheel itself is platform-independent, but that does not make its full dependency tree platform-independent. The native extensions are the main packaging risk. The dependency list should be pinned to a tested Streamlink release in the eventual POC rather than tracking `master`.
 
 ### 2. Maglev already ships a Python runtime through yt-dlp — investigate reuse before adding Chaquopy
 
