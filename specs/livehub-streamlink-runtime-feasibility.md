@@ -14,13 +14,15 @@ The current Streamlink release line requires Python 3.10+ and its runtime depend
 
 The Streamlink wheel itself is platform-independent, but that does not make its full dependency tree platform-independent. The native extensions are the main packaging risk.
 
-### 2. Chaquopy is the leading runtime candidate, not yet a confirmed solution
+### 2. Maglev already ships a Python runtime through yt-dlp — investigate reuse before adding Chaquopy
 
-Chaquopy 17.2 documents support for Python 3.10–3.15, Android Gradle Plugin 7.3–9.5, and Android API 24+. It supports arm64-v8a. Its documentation allows the Python plugin in either the application module or one Android library module, but only one module in the app.
+The Android module depends on `io.github.junkfood02.youtubedl-android:library:0.18.1`. Maglev's `withSizeReduction` config plugin explicitly finds and rewrites the dependency's `libpython.zip.so` during native-library merge. This confirms that the app already packages an embedded Python runtime, not merely a Java wrapper around a remote yt-dlp service.
 
-This aligns on paper with Maglev's native module minSdk 24 and LiveHub's ARM64-first development device. It does not prove that every Streamlink dependency has a usable Chaquopy/Android wheel, or that the generated Expo Android project uses a compatible Gradle plugin version.
+This changes the preferred investigation order: first determine whether the existing runtime can safely host Streamlink as a second Python application. Inspect the library's initialization, interpreter version, Python home/site-packages layout, subprocess invocation, package update model, and license/redistribution terms. Determine whether dependencies can be installed or bundled without modifying yt-dlp's own files or creating conflicting package versions.
 
-Before adoption, build a minimal runtime proof that imports Streamlink and every required dependency on a real ARM64 Android device. Do not add Chaquopy to the production app until that proof passes.
+The runtime is not automatically a general-purpose Python SDK. It may be tailored to yt-dlp, and Maglev's build-time Python-zip slimming script deliberately removes files. Confirm that Streamlink and its dependencies survive that slimming step and can be imported at runtime. Never modify the embedded runtime until the original yt-dlp functionality has regression coverage.
+
+Chaquopy 17.2 remains a fallback candidate if the existing interpreter cannot safely host Streamlink. Chaquopy documents Python 3.10–3.15, Android Gradle Plugin 7.3–9.5, and Android API 24+ with arm64-v8a support. Its plugin can be used in the application module or one Android library module, but only one module in the app. It still requires a real dependency-wheel compatibility proof; do not package two Python runtimes without a demonstrated need.
 
 ### 3. Maglev already has useful background-job patterns, but its service is not generic
 
