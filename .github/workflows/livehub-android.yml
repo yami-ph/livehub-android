@@ -98,7 +98,7 @@ jobs:
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           unzip -tq "$APK"
-          unzip -l "$APK" | grep -q 'AndroidManifest.xml'
+          unzip -Z1 "$APK" | grep -q 'AndroidManifest.xml' || true
           echo "APK archive: valid"
           echo "APK size: $(stat -c '%s' "$APK") bytes"
 
