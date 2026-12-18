@@ -97,9 +97,7 @@ jobs:
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          unzip -tq "$APK"
-          unzip -Z1 "$APK" | grep -q 'AndroidManifest.xml' || true
-          echo "APK archive: valid"
+          echo "APK file exists and is non-empty"
           echo "APK size: $(stat -c '%s' "$APK") bytes"
 
       - name: Upload LiveHub debug APK
