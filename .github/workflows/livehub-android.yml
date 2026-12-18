@@ -99,7 +99,7 @@ jobs:
           test -s "$APK"
           AAPT2=$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -n 1)
           test -x "$AAPT2"
-          PACKAGE=$("$AAPT2" dump badging "$APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)
+          PACKAGE=$("$AAPT2" dump badging "$APK" | awk -F"'" '/^package: name=/ { print $2; exit }')
           echo "APK package: $PACKAGE"
           echo "APK size: $(stat -c '%s' "$APK") bytes"
           test "$PACKAGE" = "com.livehub.android"
