@@ -106,7 +106,7 @@ print(json.dumps({
 
         val ytDlp = try {
             val result = YoutubeDL.execute(YoutubeDLRequest(emptyList<String>()).addOption("--version"))
-            mapOf("ok" to result.exitCode == 0, "version" to result.out.trim(), "stderr" to result.err.take(1000))
+            mapOf("ok" to (result.exitCode == 0), "version" to result.out.trim(), "stderr" to result.err.take(1000))
         } catch (t: Throwable) {
             mapOf("ok" to false, "error" to (t.message ?: t.javaClass.simpleName))
         }
