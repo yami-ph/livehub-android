@@ -96,12 +96,23 @@ jobs:
       - name: Verify APK package
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
+          METADATA=android/app/build/outputs/apk/debug/output-metadata.json
           test -s "$APK"
-          APK_ANALYZER="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
-          test -x "$APK_ANALYZER"
-          PACKAGE=$("$APK_ANALYZER" manifest application-id "$APK")
-          echo "APK package: $PACKAGE"
-          test "$PACKAGE" = "com.livehub.android"
+          test -s "$METADATA"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          apk = Path("android/app/build/outputs/apk/debug/app-debug.apk")
+          metadata = json.loads(Path("android/app/build/outputs/apk/debug/output-metadata.json").read_text())
+          package = metadata.get("applicationId", "")
+          print(f"APK package: {package}")
+          print(f"APK size: {apk.stat().st_size:,} bytes")
+          if package != "com.livehub.android":
+              raise SystemExit(f"Unexpected APK package: {package!r}")
+          if not any(item.get("outputFile") == apk.name for item in metadata.get("elements", [])):
+              raise SystemExit("APK is not listed in Gradle output metadata")
+          PY
 
       - name: Upload LiveHub debug APK
         uses: actions/upload-artifact@v7
