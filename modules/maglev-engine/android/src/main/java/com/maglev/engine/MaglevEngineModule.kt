@@ -1131,6 +1131,11 @@ class MaglevEngineModule : Module() {
 
     private fun ModuleDefinitionBuilder.videoSitesFunctions() {
 
+        // Read-only POC: prove the bundled CPython can run separately while yt-dlp still works.
+        AsyncFunction("pythonRuntimeProbe") { promise: Promise ->
+            videoWork(promise) { PythonRuntimeProbe.run(it) }
+        }
+
         // The page's video files as trimmed yt-dlp JSON text: `{ ok: true, json }`. Errors: SITE_NOT_SUPPORTED,
         // SITE_NEEDS_LOGIN, SITE_FAILED, VIDEO_SITES_UNAVAILABLE. Starts the library on the first call, off the main thread.
         // The read runs under its own process id; [readId] lets the caller kill it with videoSitesCancel. The hold is
