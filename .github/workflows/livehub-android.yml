@@ -97,7 +97,7 @@ jobs:
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          AAPT2=$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -n 1)
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -print | sort -V | tail -n 1)
           test -x "$AAPT2"
           PACKAGE=$("$AAPT2" dump badging "$APK" | awk -F"'" '/^package: name=/ { print $2; exit }')
           echo "APK package: $PACKAGE"
