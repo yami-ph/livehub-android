@@ -1,0 +1,111 @@
+name: LiveHub Android
+
+on:
+  push:
+    branches: [feat/livehub-android-foundation]
+    paths:
+      - '.github/workflows/livehub-android.yml'
+      - 'app.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'modules/**'
+      - 'plugins/**'
+      - 'scripts/**'
+      - 'src/**'
+      - 'android/**'
+      - 'native/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust-android:
+    name: Build Maglev native engine
+    uses: ./.github/workflows/_rust-android.yml
+    with:
+      ref: ${{ github.sha }}
+      abis: arm64-v8a
+      cache-so: true
+      save-cache: false
+
+  android:
+    name: Build LiveHub debug APK
+    needs: rust-android
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      GRADLE_OPTS: "-Xmx4g -Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.caching=true"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Accept Android SDK licenses and install NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.1.12297006"
+          test -f "$ANDROID_HOME/ndk/27.1.12297006/source.properties"
+
+      - name: Download native engine
+        uses: actions/download-artifact@v8
+        with:
+          pattern: jniLibs-*
+          merge-multiple: true
+          path: modules/maglev-engine/android/src/main/jniLibs
+
+      - name: Verify native engine
+        run: |
+          test -s modules/maglev-engine/android/src/main/jniLibs/arm64-v8a/libmaglev_core.so
+          ls -lh modules/maglev-engine/android/src/main/jniLibs/arm64-v8a/
+
+      - name: Install JavaScript dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Build filter resources
+        run: |
+          node scripts/build-filter-lists.js
+          node scripts/build-filter-resources.js
+
+      - name: Generate Android project
+        run: npx expo prebuild --platform android --clean
+
+      - name: Build LiveHub debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Verify APK package
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -n 1)
+          PACKAGE=$("$AAPT2" dump packagename "$APK")
+          echo "APK package: $PACKAGE"
+          test "$PACKAGE" = "com.livehub.android"
+
+      - name: Upload LiveHub debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: livehub-android-debug-arm64
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
