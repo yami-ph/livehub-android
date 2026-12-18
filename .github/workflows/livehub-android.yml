@@ -93,17 +93,24 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Verify APK package
+      - name: Locate and verify APK
+        id: apk
         run: |
-          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          APK="$(find android -type f -name '*.apk' -print -quit)"
+          if [ -z "$APK" ]; then
+            echo "::error::No APK found under android/"
+            find android -type d -path '*/build/outputs/*' -print
+            exit 1
+          fi
           test -s "$APK"
-          echo "APK file exists and is non-empty"
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+          echo "APK found: $APK"
           echo "APK size: $(stat -c '%s' "$APK") bytes"
 
       - name: Upload LiveHub debug APK
         uses: actions/upload-artifact@v7
         with:
           name: livehub-android-debug-arm64
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.APK_PATH }}
           if-no-files-found: error
           retention-days: 14
