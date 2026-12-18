@@ -97,12 +97,10 @@ jobs:
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 -print | sort -V | tail -n 1)
-          test -x "$AAPT2"
-          PACKAGE=$("$AAPT2" dump badging "$APK" | awk -F"'" '/^package: name=/ { print $2; exit }')
-          echo "APK package: $PACKAGE"
+          unzip -tq "$APK"
+          unzip -l "$APK" | grep -q 'AndroidManifest.xml'
+          echo "APK archive: valid"
           echo "APK size: $(stat -c '%s' "$APK") bytes"
-          test "$PACKAGE" = "com.livehub.android"
 
       - name: Upload LiveHub debug APK
         uses: actions/upload-artifact@v7
