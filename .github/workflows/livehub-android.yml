@@ -96,23 +96,13 @@ jobs:
       - name: Verify APK package
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
-          METADATA=android/app/build/outputs/apk/debug/output-metadata.json
           test -s "$APK"
-          test -s "$METADATA"
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-
-          apk = Path("android/app/build/outputs/apk/debug/app-debug.apk")
-          metadata = json.loads(Path("android/app/build/outputs/apk/debug/output-metadata.json").read_text())
-          package = metadata.get("applicationId", "")
-          print(f"APK package: {package}")
-          print(f"APK size: {apk.stat().st_size:,} bytes")
-          if package != "com.livehub.android":
-              raise SystemExit(f"Unexpected APK package: {package!r}")
-          if not any(item.get("outputFile") == apk.name for item in metadata.get("elements", [])):
-              raise SystemExit("APK is not listed in Gradle output metadata")
-          PY
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -n 1)
+          test -x "$AAPT2"
+          PACKAGE=$("$AAPT2" dump badging "$APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)
+          echo "APK package: $PACKAGE"
+          echo "APK size: $(stat -c '%s' "$APK") bytes"
+          test "$PACKAGE" = "com.livehub.android"
 
       - name: Upload LiveHub debug APK
         uses: actions/upload-artifact@v7
