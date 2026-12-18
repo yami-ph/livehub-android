@@ -47,14 +47,14 @@ assert(applyKeepRules('').includes('com.maglev.engine'));
 {
   const { applyMainActivity, KOTLIN } = require('../plugins/withShareIntents');
   const tpl =
-    'package com.maglev\n\nimport android.os.Bundle\n\nclass MainActivity : ReactActivity() {\n  override fun onCreate(savedInstanceState: Bundle?) {\n    setTheme(R.style.AppTheme);\n    super.onCreate(null)\n  }\n}\n';
+    'package com.livehub.android\n\nimport android.os.Bundle\n\nclass MainActivity : ReactActivity() {\n  override fun onCreate(savedInstanceState: Bundle?) {\n    setTheme(R.style.AppTheme);\n    super.onCreate(null)\n  }\n}\n';
   const out = applyMainActivity(tpl);
   assert(out.includes('import android.content.Intent'));
   assert(out.includes('override fun onNewIntent(intent: Intent) {\n    MaglevShareIntent.rewrite(intent)\n    super.onNewIntent(intent)'));
   assert(/onCreate\(savedInstanceState: Bundle\?\) \{\n    MaglevShareIntent\.rewrite\(intent\)\n    setTheme/.test(out), 'rewrite runs before super.onCreate');
   assert.strictEqual(applyMainActivity(out), out, 'MainActivity patch not idempotent');
   assert.throws(() => applyMainActivity('class X'), /onCreate not found/);
-  assert(KOTLIN.includes('ACTION_SEND_MULTIPLE') && KOTLIN.includes('magnet:'));
+  assert(KOTLIN.startsWith('package com.livehub.android\\n'), 'share intent helper uses the LiveHub Kotlin namespace');\n  assert(KOTLIN.includes('ACTION_SEND_MULTIPLE') && KOTLIN.includes('magnet:'));
   const fs = require('fs');
   const path = require('path');
   const app = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8')).expo;
