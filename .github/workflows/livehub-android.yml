@@ -25,7 +25,7 @@ jobs:
     uses: ./.github/workflows/_rust-android.yml
     with:
       ref: ${{ github.sha }}
-      abis: arm64-v8a
+      abis: arm64-v8a,armeabi-v7a
       cache-so: true
       save-cache: false
 
@@ -35,6 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
+      MAGLEV_ABIS: arm64-v8a,armeabi-v7a
       GRADLE_OPTS: "-Xmx4g -Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.caching=true"
 
     steps:
@@ -73,8 +74,11 @@ jobs:
 
       - name: Verify native engine
         run: |
-          test -s modules/maglev-engine/android/src/main/jniLibs/arm64-v8a/libmaglev_core.so
-          ls -lh modules/maglev-engine/android/src/main/jniLibs/arm64-v8a/
+          for ABI in arm64-v8a armeabi-v7a; do
+            SO="modules/maglev-engine/android/src/main/jniLibs/$ABI/libmaglev_core.so"
+            test -s "$SO" || { echo "::error::Missing native engine for $ABI"; exit 1; }
+            ls -lh "$SO"
+          done
 
       - name: Install JavaScript dependencies
         run: npm ci --legacy-peer-deps
@@ -104,7 +108,7 @@ jobs:
       - name: Locate and verify APK
         id: apk
         run: |
-          APK="$(find android -type f -name '*.apk' -print -quit)"
+          APK="$(find android/app/build/outputs/apk -type f -iname '*universal*.apk' -print -quit)"
           if [ -z "$APK" ]; then
             echo "::error::No APK found under android/"
             find android -type d -path '*/build/outputs/*' -print
@@ -120,6 +124,23 @@ jobs:
             exit 1
           fi
           echo "[SUCCESS] Embedded React Native bundle verified"
+          for ABI in arm64-v8a armeabi-v7a; do
+            if ! unzip -Z1 "$APK" | grep -Fxq "lib/$ABI/libmaglev_core.so"; then
+              echo "::error::Universal APK is missing libmaglev_core.so for $ABI"
+              unzip -Z1 "$APK" | grep -E 'libmaglev_core.so
+
+      - name: Upload LiveHub debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: livehub-android-debug-universal
+          path: ${{ env.APK_PATH }}
+          if-no-files-found: error
+          retention-days: 14
+ || true
+              exit 1
+            fi
+          done
+          echo "[SUCCESS] Both ARM native engine libraries verified in universal APK"
 
       - name: Upload LiveHub debug APK
         uses: actions/upload-artifact@v7
