@@ -97,11 +97,10 @@ jobs:
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
-          test -x "$AAPT"
-          PACKAGE=$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)
+          APK_ANALYZER="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          test -x "$APK_ANALYZER"
+          PACKAGE=$("$APK_ANALYZER" manifest application-id "$APK")
           echo "APK package: $PACKAGE"
-          test -n "$PACKAGE"
           test "$PACKAGE" = "com.livehub.android"
 
       - name: Upload LiveHub debug APK
