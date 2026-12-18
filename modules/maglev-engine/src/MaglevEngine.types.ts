@@ -1709,6 +1709,8 @@ export interface MaglevEngineApi {
   /** True when private browser views get their own profile (private cookies never reach the normal jar). */
   browserPrivateIsolation(): Promise<EngineResult<{ profiles: boolean }>>;
   /** The yt-dlp version the app downloaded itself, or null while the bundled one is in use. */
+  /** Read-only CPython and bundled yt-dlp runtime diagnostic; does not install packages. */
+  pythonRuntimeProbe(): Promise<PythonRuntimeProbeResult>;
   videoSitesVersion(): Promise<string | null>;
   /** The yt-dlp version in use (null while the bundled one is) and when it was last checked (epoch ms, null if never). */
   videoSitesStatus(): Promise<{ version: string | null; lastCheckAt: number | null }>;
@@ -2034,6 +2036,18 @@ export interface VideoQueue {
   folder?: string | null;
   /** The playlist's own folder, so a plain Try again keeps saving into it. */
   subfolder?: string | null;
+}
+
+export interface PythonRuntimeProbeResult {
+  ok: boolean;
+  stage?: string;
+  message?: string;
+  python?: string;
+  ytDlp?: { ok: boolean; version?: string; stderr?: string; error?: string };
+  pythonHome?: string;
+  pythonPath?: string;
+  exitCode?: number;
+  output?: string;
 }
 
 export interface VideoJob {
