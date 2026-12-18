@@ -78,6 +78,7 @@ import type {
   CookiesFileInfo,
   VideoQueue,
   VideoJob,
+  PythonRuntimeProbeResult,
 } from './MaglevEngine.types.ts';
 import { subtitleError } from './MaglevEngine.types.ts';
 import type { MaglevSettings } from './MaglevSettings.types.ts';
@@ -902,6 +903,16 @@ export class MaglevEngineBridge implements MaglevEngineApi {
     const sim = simulatorIfAllowed();
     if (!sim) return Promise.resolve(unavailable("Video sites aren't available in this build.", 'VIDEO_SITES_UNAVAILABLE') as EngineResult<{}>);
     return sim.videoWorkCancel(id);
+  }
+  public async pythonRuntimeProbe(): Promise<PythonRuntimeProbeResult> {
+    if (!NativeModule || typeof NativeModule.pythonRuntimeProbe !== 'function') {
+      return { ok: false, stage: 'unavailable', message: 'Python runtime diagnostic is not available in this build.' };
+    }
+    try {
+      return await NativeModule.pythonRuntimeProbe() as PythonRuntimeProbeResult;
+    } catch (error) {
+      return { ok: false, stage: 'bridge', message: error instanceof Error ? error.message : String(error) };
+    }
   }
   public async videoSitesVersion(): Promise<string | null> {
     if (!NativeModule || typeof NativeModule.videoSitesVersion !== 'function') return null;
