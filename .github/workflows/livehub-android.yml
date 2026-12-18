@@ -110,7 +110,7 @@ jobs:
         run: |
           APK="$(find android/app/build/outputs/apk -type f -iname '*universal*.apk' -print -quit)"
           if [ -z "$APK" ]; then
-            echo "::error::No APK found under android/"
+            echo "::error::No universal APK found under android/app/build/outputs/apk"
             find android -type d -path '*/build/outputs/*' -print
             exit 1
           fi
@@ -118,34 +118,16 @@ jobs:
           echo "APK_PATH=$APK" >> "$GITHUB_ENV"
           echo "APK found: $APK"
           echo "APK size: $(stat -c '%s' "$APK") bytes"
-          if ! unzip -Z1 "$APK" | grep -Fxq 'assets/index.android.bundle'; then
-            echo "::error::APK is missing assets/index.android.bundle; refusing to upload a Metro-dependent APK"
-            unzip -Z1 "$APK" | grep -F 'index.android.bundle' || true
-            exit 1
-          fi
-          echo "[SUCCESS] Embedded React Native bundle verified"
+          unzip -Z1 "$APK" | grep -Fxq 'assets/index.android.bundle' || { echo "::error::Missing embedded JS bundle"; exit 1; }
           for ABI in arm64-v8a armeabi-v7a; do
-            if ! unzip -Z1 "$APK" | grep -Fxq "lib/$ABI/libmaglev_core.so"; then
-              echo "::error::Universal APK is missing libmaglev_core.so for $ABI"
-              unzip -Z1 "$APK" | grep -E 'libmaglev_core.so
+            unzip -Z1 "$APK" | grep -Fxq "lib/$ABI/libmaglev_core.so" || { echo "::error::Missing native engine for $ABI in universal APK"; exit 1; }
+          done
+          echo "[SUCCESS] Universal APK contains JS bundle and both ARM native libraries"
 
       - name: Upload LiveHub debug APK
         uses: actions/upload-artifact@v7
         with:
           name: livehub-android-debug-universal
-          path: ${{ env.APK_PATH }}
-          if-no-files-found: error
-          retention-days: 14
- || true
-              exit 1
-            fi
-          done
-          echo "[SUCCESS] Both ARM native engine libraries verified in universal APK"
-
-      - name: Upload LiveHub debug APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: livehub-android-debug-arm64
           path: ${{ env.APK_PATH }}
           if-no-files-found: error
           retention-days: 14
