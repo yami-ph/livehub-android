@@ -47,6 +47,44 @@ async function readReport(): Promise<VideoSitesReport> {
 
 const VIDEO_SITES_CAPTION = "The part that reads video links from YouTube, X, Instagram and more. Experimental: some sites may fail. It downloads yt-dlp's newest release from GitHub in the background.";
 
+/** Temporary read-only gate before adding Streamlink to the embedded Python runtime. */
+function PythonRuntimeDiagnostic() {
+  const [running, setRunning] = useState(false);
+  const [report, setReport] = useState<Awaited<ReturnType<typeof maglevEngine.pythonRuntimeProbe>> | null>(null);
+  const run = useCallback(async () => {
+    setRunning(true);
+    try {
+      setReport(await maglevEngine.pythonRuntimeProbe());
+    } catch (error) {
+      setReport({ ok: false, stage: 'ui', message: error instanceof Error ? error.message : String(error) });
+    } finally {
+      setRunning(false);
+    }
+  }, []);
+  return (
+    <>
+      <SectionHeader title="Python runtime diagnostic" trailing={<ExperimentalTag />} />
+      <Caption>Read-only check of the embedded Python runtime and bundled yt-dlp baseline. This does not install or update Streamlink.</Caption>
+      <Card>
+        <ListRow
+          title="Python runtime"
+          subtitle={report ? (report.ok ? 'Diagnostic passed' : `Diagnostic failed · ${report.stage ?? 'unknown stage'}`) : 'Check whether the embedded runtime starts correctly.'}
+          accessory={
+            <Button
+              label="Run diagnostic"
+              variant="secondary"
+              loading={running}
+              onPress={() => void run()}
+              accessibilityLabel="Run Python runtime diagnostic"
+            />
+          }
+        />
+        {report ? <Caption>{JSON.stringify(report, null, 2)}</Caption> : null}
+      </Card>
+    </>
+  );
+}
+
 /** "Keeping video sites working": the reader behind video page links changes often, so the app keeps it current. */
 export function VideoSiteUpdates() {
   const { showNotice } = useMaglevEngine();
