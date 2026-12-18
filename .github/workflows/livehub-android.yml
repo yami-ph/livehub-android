@@ -93,7 +93,7 @@ jobs:
       - name: Verify generated Gradle bundle configuration
         run: |
           grep -n -A3 -B1 'livehub-standalone-debug-bundle' android/app/build.gradle
-          grep -Eq 'debuggableVariants[[:space:]]*=[[:space:]]*\\[\\s*\\]' android/app/build.gradle
+          grep -Fq 'debuggableVariants = []' android/app/build.gradle
 
       - name: Build LiveHub debug APK
         working-directory: android
@@ -116,7 +116,7 @@ jobs:
           echo "APK size: $(stat -c '%s' "$APK") bytes"
           if ! unzip -Z1 "$APK" | grep -Fxq 'assets/index.android.bundle'; then
             echo "::error::APK is missing assets/index.android.bundle; refusing to upload a Metro-dependent APK"
-            unzip -Z1 "$APK" | grep -E '(^|/)index\\.android\\.bundle$' || true
+            unzip -Z1 "$APK" | grep -F 'index.android.bundle' || true
             exit 1
           fi
           echo "[SUCCESS] Embedded React Native bundle verified"
