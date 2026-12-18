@@ -4,7 +4,7 @@
 // VIEW. The share, magnet and .torrent intent filters are declared in app.json for MainActivity, then moved to the
 // quick share card by applyQuickShareManifest below. Several sources are packed as maglev://share?u=...&u=...
 // Android docs: https://developer.android.com/training/sharing/receive
-const PACKAGE = 'com.maglev';
+const PACKAGE = 'com.livehub.android';
 const MARKER = 'MaglevShareIntent.rewrite';
 
 const KOTLIN = `package ${PACKAGE}
