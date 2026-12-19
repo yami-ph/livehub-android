@@ -9,6 +9,8 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'modules/**'
+      - 'components/**'
+      - 'app/**'
       - 'plugins/**'
       - 'scripts/**'
       - 'src/**'
