@@ -43,7 +43,7 @@ import sys
 path = Path(sys.argv[1])
 source = path.read_text()
 marker = '        env["STATIC"] = "true"'
-replacement = marker + '\\n        env["STATICBUILD"] = "1"'
+replacement = marker + "\n        env[\"STATICBUILD\"] = \"1\""
 if source.count(marker) != 1:
     raise SystemExit('Expected exactly one p4a lxml STATIC assignment')
 if 'env["STATICBUILD"]' in source:
