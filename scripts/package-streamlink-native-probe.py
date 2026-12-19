@@ -5,7 +5,7 @@ import argparse
 from pathlib import Path
 import zipfile
 
-REQUIRED = ("Crypto/Cipher/AES.py", "Crypto/Cipher/_raw_aes.abi3.so", "lxml/etree.so", "_cffi_backend.so")
+REQUIRED = ("Crypto/Cipher/AES.pyc", "Crypto/Cipher/_raw_aes.abi3.so", "lxml/etree.so", "_cffi_backend.so")
 
 def package(artifact: Path, output: Path, abi: str) -> None:
     matches = [p for p in artifact.rglob("site-packages") if (p / "lxml/etree.so").is_file()]
