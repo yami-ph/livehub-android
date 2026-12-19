@@ -70,6 +70,26 @@ path.write_text(source.replace(marker, method))
 PY
 grep -F "Patched lxml to statically link p4a Android libraries" "$LXML_RECIPE"
 
+# p4a's Android PyProjectRecipe installs Cython into hostpython, but its
+# default isolated PEP 517 build cannot see that prerequisite. Reuse the
+# prepared hostpython environment for this recipe's wheel build.
+ANDROID_RECIPE="$P4A_ROOT/recipes/android/__init__.py"
+python - "$ANDROID_RECIPE" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text()
+marker = "class AndroidRecipe(IncludedFilesBehaviour, PyProjectRecipe):"
+replacement = marker + "\n    extra_build_args = ['--no-isolation']"
+if source.count(marker) != 1:
+    raise SystemExit('Expected exactly one p4a AndroidRecipe class declaration')
+if "extra_build_args = ['--no-isolation']" in source:
+    raise SystemExit('Android no-isolation option already exists; refusing duplicate')
+path.write_text(source.replace(marker, replacement))
+PY
+grep -F "extra_build_args = ['--no-isolation']" "$ANDROID_RECIPE"
+
 # CPython's grp extension cannot compile on Android: the NDK omits
 # setgrent/getgrent/endgrent. Mark only this optional stdlib module unavailable.
 PYTHON3_RECIPE="$P4A_ROOT/recipes/python3/__init__.py"
