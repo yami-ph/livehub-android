@@ -34,23 +34,24 @@ grep -F "version = '$PYTHON_VERSION'" "$P4A_ROOT/recipes/python3/__init__.py"
 grep -F "version = \"$PYTHON_VERSION\"" "$P4A_ROOT/recipes/hostpython3/__init__.py"
 grep -F "version = '5.4.0'" "$P4A_ROOT/recipes/lxml/__init__.py"
 
-# p4a's older lxml recipe sets STATIC=true, but lxml 5.x now reads STATICBUILD.
-# Bridge the variable name so its supplied Android static libxml2/libxslt paths are used.
+# lxml 5.x treats STATICBUILD as "build libxml2/libxslt from source" too.
+# That path cannot cross-compile reliably here. Use p4a's already-built Android
+# libxml2/libxslt and request static linking only (without --static-deps).
 LXML_RECIPE="$P4A_ROOT/recipes/lxml/__init__.py"
 python - "$LXML_RECIPE" <<'PY'
 from pathlib import Path
 import sys
 path = Path(sys.argv[1])
 source = path.read_text()
-marker = '        env["STATIC"] = "true"'
-replacement = marker + "\n        env[\"STATICBUILD\"] = \"1\""
+marker = "class LXMLRecipe(CompiledComponentsPythonRecipe):"
+replacement = marker + "\n    setup_extra_args = ['--static']"
 if source.count(marker) != 1:
-    raise SystemExit('Expected exactly one p4a lxml STATIC assignment')
-if 'env["STATICBUILD"]' in source:
-    raise SystemExit('STATICBUILD override already exists; refusing duplicate')
+    raise SystemExit('Expected exactly one p4a LXMLRecipe class declaration')
+if "setup_extra_args = ['--static']" in source:
+    raise SystemExit('lxml static-link option already exists; refusing duplicate')
 path.write_text(source.replace(marker, replacement))
 PY
-grep -F 'env["STATICBUILD"] = "1"' "$LXML_RECIPE"
+grep -F "setup_extra_args = ['--static']" "$LXML_RECIPE"
 
 # CPython's grp extension cannot compile on Android: the NDK omits
 # setgrent/getgrent/endgrent. Mark only this optional stdlib module unavailable.
