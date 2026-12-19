@@ -154,6 +154,7 @@ export function VideoSiteUpdates() {
           }
         />
       </Card>
+      <PythonRuntimeDiagnostic />
     </>
   );
 }
