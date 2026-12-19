@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ABI="\${1:?usage: build-streamlink-native-p4a.sh ABI}"
+ABI="${1:?usage: build-streamlink-native-p4a.sh ABI}"
 case "$ABI" in
   arm64-v8a|armeabi-v7a) ;;
   *) echo "::error::Unsupported Android ABI: $ABI"; exit 2 ;;

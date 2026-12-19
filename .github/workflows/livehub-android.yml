@@ -53,7 +53,7 @@ jobs:
           retention-days: 14
 
   streamlink-native-p4a:
-    name: Build native dependencies (\${{ matrix.abi }}) with Android recipes
+    name: Build native dependencies (${{ matrix.abi }}) with Android recipes
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -81,14 +81,14 @@ jobs:
           test -f "$ANDROID_HOME/ndk/27.1.12297006/source.properties"
       - name: Build CPython 3.12.11 native package distribution
         env:
-          ABI: \${{ matrix.abi }}
+          ABI: ${{ matrix.abi }}
           ANDROID_HOME: /usr/local/lib/android/sdk
         run: scripts/build-streamlink-native-p4a.sh "$ABI"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: streamlink-native-p4a-\${{ matrix.abi }}-poc
-          path: build/streamlink-native-p4a/\${{ matrix.abi }}/
+          name: streamlink-native-p4a-${{ matrix.abi }}-poc
+          path: build/streamlink-native-p4a/${{ matrix.abi }}/
           if-no-files-found: warn
           retention-days: 14
 
