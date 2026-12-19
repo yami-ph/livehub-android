@@ -1708,7 +1708,7 @@ export interface MaglevEngineApi {
   signInRemoveCookies(): Promise<EngineResult<{}>>;
   /** True when private browser views get their own profile (private cookies never reach the normal jar). */
   browserPrivateIsolation(): Promise<EngineResult<{ profiles: boolean }>>;
-  /** Read-only CPython and bundled yt-dlp runtime diagnostic; Streamlink installation/checking is not part of this probe. */
+  /** Read-only CPython and bundled yt-dlp runtime diagnostic, exposed in Settings > Video sites. Streamlink installation/checking is not part of this probe. */
   pythonRuntimeProbe(): Promise<PythonRuntimeProbeResult>;
   /** The yt-dlp version the app downloaded itself, or null while the bundled one is in use. */
   videoSitesVersion(): Promise<string | null>;
