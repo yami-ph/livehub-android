@@ -43,7 +43,7 @@ import sys
 path = Path(sys.argv[1])
 source = path.read_text()
 marker = "'ac_cv_header_bzlib_h=no',"
-replacement = marker + "\\n        'py_cv_module_grp=n/a',  # Android NDK lacks POSIX group database APIs"
+replacement = marker + "\n        'py_cv_module_grp=n/a',  # Android NDK lacks POSIX group database APIs"
 if source.count(marker) != 1:
     raise SystemExit('Expected exactly one CPython Android configure marker')
 if 'py_cv_module_grp=n/a' in source:
