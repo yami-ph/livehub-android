@@ -1710,6 +1710,8 @@ export interface MaglevEngineApi {
   browserPrivateIsolation(): Promise<EngineResult<{ profiles: boolean }>>;
   /** Read-only CPython and bundled yt-dlp runtime diagnostic, exposed in Settings > Video sites. Streamlink installation/checking is not part of this probe. */
   pythonRuntimeProbe(): Promise<PythonRuntimeProbeResult>;
+  /** Read-only Streamlink package/dependency check and latest stable PyPI version comparison. */
+  streamlinkRuntimeProbe(): Promise<StreamlinkRuntimeProbeResult>;
   /** The yt-dlp version the app downloaded itself, or null while the bundled one is in use. */
   videoSitesVersion(): Promise<string | null>;
   /** The yt-dlp version in use (null while the bundled one is) and when it was last checked (epoch ms, null if never). */
@@ -2048,6 +2050,14 @@ export interface PythonRuntimeProbeResult {
   pythonPath?: string;
   exitCode?: number;
   output?: string;
+}
+
+export interface StreamlinkRuntimeProbeResult {
+  ok: boolean; stage?: string; message?: string; python?: string;
+  installedVersion?: string | null; latestVersion?: string | null;
+  updateAvailable?: boolean | null; updateError?: string | null;
+  dependencies?: Record<string, { ok: boolean; error?: string }>;
+  pythonHome?: string; exitCode?: number; output?: string;
 }
 
 export interface VideoJob {

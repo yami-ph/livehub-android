@@ -85,6 +85,28 @@ function PythonRuntimeDiagnostic() {
   );
 }
 
+function StreamlinkRuntimeChecker() {
+  const [running, setRunning] = useState(false);
+  const [report, setReport] = useState<Awaited<ReturnType<typeof maglevEngine.streamlinkRuntimeProbe>> | null>(null);
+  const run = useCallback(async () => {
+    setRunning(true);
+    try { setReport(await maglevEngine.streamlinkRuntimeProbe()); }
+    catch (error) { setReport({ ok: false, stage: 'ui', message: error instanceof Error ? error.message : String(error) }); }
+    finally { setRunning(false); }
+  }, []);
+  const deps = report?.dependencies ? Object.entries(report.dependencies).map(([name, item]) => (item.ok ? '✓ ' : '✗ ') + name + (item.error ? ' — ' + item.error : '')).join('\n') : null;
+  const installed = report ? (report.installedVersion ? 'Installed: ' + report.installedVersion : 'Streamlink is not installed') : 'Check the embedded Python runtime for Streamlink.';
+  const update = report?.latestVersion ? (report.updateAvailable ? 'Update available: ' : 'Latest published version: ') + report.latestVersion : (report?.updateError ? 'Version check unavailable: ' + report.updateError : null);
+  return <>
+    <SectionHeader title="Streamlink" trailing={<ExperimentalTag />} />
+    <Caption>Read-only check of Streamlink, its runtime dependencies, and the latest published PyPI version. No packages are downloaded or installed.</Caption>
+    <Card>
+      <ListRow title="Streamlink runtime" subtitle={report ? (report.ok ? 'Runtime check passed' : 'Check incomplete · ' + (report.stage ?? 'unknown stage')) : installed}
+        accessory={<Button label="Check Streamlink" variant="secondary" loading={running} onPress={() => void run()} accessibilityLabel="Check Streamlink installation and updates" />} />
+      {report ? <Caption>{[installed, update, report.message, deps].filter(Boolean).join('\n\n')}</Caption> : null}
+    </Card>
+  </>;
+}
 /** "Keeping video sites working": the reader behind video page links changes often, so the app keeps it current. */
 export function VideoSiteUpdates() {
   const { showNotice } = useMaglevEngine();
@@ -155,6 +177,7 @@ export function VideoSiteUpdates() {
         />
       </Card>
       <PythonRuntimeDiagnostic />
+      <StreamlinkRuntimeChecker />
     </>
   );
 }

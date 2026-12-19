@@ -79,6 +79,7 @@ import type {
   VideoQueue,
   VideoJob,
   PythonRuntimeProbeResult,
+  StreamlinkRuntimeProbeResult,
 } from './MaglevEngine.types.ts';
 import { subtitleError } from './MaglevEngine.types.ts';
 import type { MaglevSettings } from './MaglevSettings.types.ts';
@@ -913,6 +914,11 @@ export class MaglevEngineBridge implements MaglevEngineApi {
     } catch (error) {
       return { ok: false, stage: 'bridge', message: error instanceof Error ? error.message : String(error) };
     }
+  }
+  public async streamlinkRuntimeProbe(): Promise<StreamlinkRuntimeProbeResult> {
+    if (!NativeModule || typeof NativeModule.streamlinkRuntimeProbe !== 'function') return { ok: false, stage: 'unavailable', message: 'Streamlink runtime check is not available in this build.' };
+    try { return await NativeModule.streamlinkRuntimeProbe() as StreamlinkRuntimeProbeResult; }
+    catch (error) { return { ok: false, stage: 'bridge', message: error instanceof Error ? error.message : String(error) }; }
   }
   public async videoSitesVersion(): Promise<string | null> {
     if (!NativeModule || typeof NativeModule.videoSitesVersion !== 'function') return null;
