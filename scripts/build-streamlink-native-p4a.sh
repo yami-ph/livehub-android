@@ -47,6 +47,7 @@ source = path.read_text()
 marker = "class LXMLRecipe(CompiledComponentsPythonRecipe):"
 method = """class LXMLRecipe(CompiledComponentsPythonRecipe):
     def install_python_package(self, arch, name=None, env=None, is_dir=True):
+        from pathlib import Path
         setupinfo = Path(self.get_build_dir(arch.arch)) / "setupinfo.py"
         source = setupinfo.read_text()
         static_line = "OPTION_STATIC = staticbuild or has_option('static')"
