@@ -34,6 +34,24 @@ grep -F "version = '$PYTHON_VERSION'" "$P4A_ROOT/recipes/python3/__init__.py"
 grep -F "version = \"$PYTHON_VERSION\"" "$P4A_ROOT/recipes/hostpython3/__init__.py"
 grep -F "version = '5.4.0'" "$P4A_ROOT/recipes/lxml/__init__.py"
 
+# CPython's grp extension cannot compile on Android: the NDK omits
+# setgrent/getgrent/endgrent. Mark only this optional stdlib module unavailable.
+PYTHON3_RECIPE="$P4A_ROOT/recipes/python3/__init__.py"
+python - "$PYTHON3_RECIPE" <<'PY'
+from pathlib import Path
+import sys
+path = Path(sys.argv[1])
+source = path.read_text()
+marker = "'ac_cv_header_bzlib_h=no',"
+replacement = marker + "\\n        'py_cv_module_grp=n/a',  # Android NDK lacks POSIX group database APIs"
+if source.count(marker) != 1:
+    raise SystemExit('Expected exactly one CPython Android configure marker')
+if 'py_cv_module_grp=n/a' in source:
+    raise SystemExit('grp configure override already exists; refusing duplicate')
+path.write_text(source.replace(marker, replacement))
+PY
+grep -F "py_cv_module_grp=n/a" "$PYTHON3_RECIPE"
+
 export ANDROIDSDK="$ANDROID_HOME"
 export ANDROIDNDK="$ANDROID_HOME/ndk/$NDK_VERSION"
 export ANDROIDAPI=35
