@@ -34,6 +34,24 @@ grep -F "version = '$PYTHON_VERSION'" "$P4A_ROOT/recipes/python3/__init__.py"
 grep -F "version = \"$PYTHON_VERSION\"" "$P4A_ROOT/recipes/hostpython3/__init__.py"
 grep -F "version = '5.4.0'" "$P4A_ROOT/recipes/lxml/__init__.py"
 
+# p4a's older lxml recipe sets STATIC=true, but lxml 5.x now reads STATICBUILD.
+# Bridge the variable name so its supplied Android static libxml2/libxslt paths are used.
+LXML_RECIPE="$P4A_ROOT/recipes/lxml/__init__.py"
+python - "$LXML_RECIPE" <<'PY'
+from pathlib import Path
+import sys
+path = Path(sys.argv[1])
+source = path.read_text()
+marker = '        env["STATIC"] = "true"'
+replacement = marker + '\\n        env["STATICBUILD"] = "1"'
+if source.count(marker) != 1:
+    raise SystemExit('Expected exactly one p4a lxml STATIC assignment')
+if 'env["STATICBUILD"]' in source:
+    raise SystemExit('STATICBUILD override already exists; refusing duplicate')
+path.write_text(source.replace(marker, replacement))
+PY
+grep -F 'env["STATICBUILD"] = "1"' "$LXML_RECIPE"
+
 # CPython's grp extension cannot compile on Android: the NDK omits
 # setgrent/getgrent/endgrent. Mark only this optional stdlib module unavailable.
 PYTHON3_RECIPE="$P4A_ROOT/recipes/python3/__init__.py"
