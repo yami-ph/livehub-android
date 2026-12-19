@@ -26,10 +26,8 @@ jobs:
     name: Build Streamlink pure-Python payload (POC)
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-      - name: Setup Python 3.12
-        uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Download universal wheels
@@ -47,13 +45,47 @@ jobs:
           python scripts/build-streamlink-pure-payload.py \
             --wheels build/streamlink-wheels \
             --output build/streamlink-pure-python-payload.zip
-          unzip -l build/streamlink-pure-python-payload.zip | tail -n 8
-      - name: Upload Streamlink pure-Python payload
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
         with:
           name: streamlink-pure-python-payload
           path: build/streamlink-pure-python-payload.zip
           if-no-files-found: error
+          retention-days: 14
+
+  streamlink-native-arm64-poc:
+    name: Build ${{ matrix.package }} Android ARM64 wheel (POC)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: pycryptodome
+            version: '3.23.0'
+          - package: lxml
+            version: '6.0.2'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install cibuildwheel
+        run: python -m pip install --upgrade 'cibuildwheel==3.2.0'
+      - name: Cross-build Android ARM64 wheel
+        env:
+          PACKAGE: ${{ matrix.package }}
+          VERSION: ${{ matrix.version }}
+        run: scripts/build-streamlink-native-poc.sh "$PACKAGE" "$VERSION"
+      - name: Upload native wheel proof
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: streamlink-native-${{ matrix.package }}-android-arm64-poc
+          path: build/streamlink-native/${{ matrix.package }}/
+          if-no-files-found: warn
           retention-days: 14
 
   rust-android:
@@ -73,95 +105,70 @@ jobs:
       ANDROID_HOME: /usr/local/lib/android/sdk
       MAGLEV_ABIS: arm64-v8a,armeabi-v7a
       GRADLE_OPTS: "-Xmx4g -Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.caching=true"
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
-
-      - name: Setup Java 17
-        uses: actions/setup-java@v6
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-
+      - uses: gradle/actions/setup-gradle@v6
       - name: Accept Android SDK licenses and install NDK
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.1.12297006"
           test -f "$ANDROID_HOME/ndk/27.1.12297006/source.properties"
-
-      - name: Download native engine
-        uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8
         with:
           pattern: jniLibs-*
           merge-multiple: true
           path: modules/maglev-engine/android/src/main/jniLibs
-
       - name: Verify native engine
         run: |
           for ABI in arm64-v8a armeabi-v7a; do
             SO="modules/maglev-engine/android/src/main/jniLibs/$ABI/libmaglev_core.so"
             test -s "$SO" || { echo "::error::Missing native engine for $ABI"; exit 1; }
-            ls -lh "$SO"
           done
-
       - name: Install JavaScript dependencies
         run: npm ci --legacy-peer-deps
-
       - name: Verify standalone bundle configuration
         run: node scripts/test-standalone-bundle.js
-
       - name: Build filter resources
         run: |
           node scripts/build-filter-lists.js
           node scripts/build-filter-resources.js
-
       - name: Generate Android project
         run: npx expo prebuild --platform android --clean
-
       - name: Verify generated Gradle bundle configuration
         run: |
           grep -n -A3 -B1 'livehub-standalone-debug-bundle' android/app/build.gradle
           grep -Fq 'debuggableVariants = []' android/app/build.gradle
-
       - name: Build LiveHub debug APK
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleDebug --no-daemon --stacktrace
-
       - name: Locate and verify APK
         id: apk
         run: |
           APK="$(find android/app/build/outputs/apk -type f -iname '*universal*.apk' -print -quit)"
           if [ -z "$APK" ]; then
-            echo "::error::No universal APK found under android/app/build/outputs/apk"
-            find android -type d -path '*/build/outputs/*' -print
+            echo "::error::No universal APK found"
             exit 1
           fi
           test -s "$APK"
           echo "APK_PATH=$APK" >> "$GITHUB_ENV"
-          echo "APK found: $APK"
-          echo "APK size: $(stat -c '%s' "$APK") bytes"
-          unzip -Z1 "$APK" | grep -Fxq 'assets/index.android.bundle' || { echo "::error::Missing embedded JS bundle"; exit 1; }
+          unzip -Z1 "$APK" | grep -Fxq 'assets/index.android.bundle'
           for ABI in arm64-v8a armeabi-v7a; do
-            unzip -Z1 "$APK" | grep -Fxq "lib/$ABI/libmaglev_core.so" || { echo "::error::Missing native engine for $ABI in universal APK"; exit 1; }
+            unzip -Z1 "$APK" | grep -Fxq "lib/$ABI/libmaglev_core.so"
           done
           echo "[SUCCESS] Universal APK contains JS bundle and both ARM native libraries"
-
-      - name: Upload LiveHub debug APK
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
         with:
           name: livehub-android-debug-universal
           path: ${{ env.APK_PATH }}
