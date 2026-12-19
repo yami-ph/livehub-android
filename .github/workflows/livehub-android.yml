@@ -22,6 +22,40 @@ permissions:
   contents: read
 
 jobs:
+  streamlink-pure-python:
+    name: Build Streamlink pure-Python payload (POC)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Download universal wheels
+        run: |
+          mkdir -p build/streamlink-wheels
+          python -m pip download \
+            --only-binary=:all: --no-deps \
+            --platform any --python-version 312 --implementation cp --abi none \
+            --dest build/streamlink-wheels \
+            streamlink==8.6.3 certifi isodate pycountry PySocks requests trio \
+            trio-websocket urllib3 websocket-client attrs outcome sniffio \
+            sortedcontainers wsproto h11 idna charset-normalizer six
+      - name: Assemble and validate pure-Python payload
+        run: |
+          python scripts/build-streamlink-pure-payload.py \
+            --wheels build/streamlink-wheels \
+            --output build/streamlink-pure-python-payload.zip
+          unzip -l build/streamlink-pure-python-payload.zip | tail -n 8
+      - name: Upload Streamlink pure-Python payload
+        uses: actions/upload-artifact@v7
+        with:
+          name: streamlink-pure-python-payload
+          path: build/streamlink-pure-python-payload.zip
+          if-no-files-found: error
+          retention-days: 14
+
   rust-android:
     name: Build Maglev native engine
     uses: ./.github/workflows/_rust-android.yml
