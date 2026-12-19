@@ -52,17 +52,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  streamlink-native-arm64-poc:
-    name: Build ${{ matrix.package }} Android ARM64 wheel (POC)
+  streamlink-native-p4a:
+    name: Build native dependencies (\${{ matrix.abi }}) with Android recipes
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - package: pycryptodome
-            version: '3.23.0'
-          - package: lxml
-            version: '6.0.2'
+        abi: [arm64-v8a, armeabi-v7a]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -72,19 +68,27 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: Install cibuildwheel
-        run: python -m pip install --upgrade 'cibuildwheel==3.2.0'
-      - name: Cross-build Android ARM64 wheel
+      - name: Install Android build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake build-essential ccache cmake \
+            libffi-dev libltdl-dev libssl-dev libtool pkg-config zlib1g-dev zip unzip
+      - name: Install Android SDK and NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" "ndk;27.1.12297006"
+          test -f "$ANDROID_HOME/ndk/27.1.12297006/source.properties"
+      - name: Build CPython 3.12.11 native package distribution
         env:
-          PACKAGE: ${{ matrix.package }}
-          VERSION: ${{ matrix.version }}
-        run: scripts/build-streamlink-native-poc.sh "$PACKAGE" "$VERSION"
-      - name: Upload native wheel proof
+          ABI: \${{ matrix.abi }}
+          ANDROID_HOME: /usr/local/lib/android/sdk
+        run: scripts/build-streamlink-native-p4a.sh "$ABI"
+      - uses: actions/upload-artifact@v7
         if: always()
-        uses: actions/upload-artifact@v7
         with:
-          name: streamlink-native-${{ matrix.package }}-android-arm64-poc
-          path: build/streamlink-native/${{ matrix.package }}/
+          name: streamlink-native-p4a-\${{ matrix.abi }}-poc
+          path: build/streamlink-native-p4a/\${{ matrix.abi }}/
           if-no-files-found: warn
           retention-days: 14
 
