@@ -88,6 +88,14 @@ function PythonRuntimeDiagnostic() {
 function StreamlinkRuntimeChecker() {
   const [running, setRunning] = useState(false);
   const [report, setReport] = useState<Awaited<ReturnType<typeof maglevEngine.streamlinkRuntimeProbe>> | null>(null);
+  const [nativeRunning, setNativeRunning] = useState(false);
+  const [nativeReport, setNativeReport] = useState<Awaited<ReturnType<typeof maglevEngine.streamlinkNativeImportProbe>> | null>(null);
+  const runNative = useCallback(async () => {
+    setNativeRunning(true);
+    try { setNativeReport(await maglevEngine.streamlinkNativeImportProbe()); }
+    catch (error) { setNativeReport({ ok: false, stage: 'ui', message: error instanceof Error ? error.message : String(error) }); }
+    finally { setNativeRunning(false); }
+  }, []);
   const run = useCallback(async () => {
     setRunning(true);
     try { setReport(await maglevEngine.streamlinkRuntimeProbe()); }
@@ -104,6 +112,12 @@ function StreamlinkRuntimeChecker() {
       <ListRow title="Streamlink runtime" subtitle={report ? (report.ok ? 'Runtime check passed' : 'Check incomplete · ' + (report.stage ?? 'unknown stage')) : installed}
         accessory={<Button label="Check Streamlink" variant="secondary" loading={running} onPress={() => void run()} accessibilityLabel="Check Streamlink installation and updates" />} />
       {report ? <Caption>{[installed, update, report.message, deps].filter(Boolean).join('\n\n')}</Caption> : null}
+      <ListRow
+        title="Native dependency compatibility"
+        subtitle={nativeReport ? (nativeReport.ok ? 'All native imports and yt-dlp passed' : 'Import test failed · ' + (nativeReport.stage ?? 'unknown stage')) : 'Test lxml, PyCryptodome and CFFI against the existing Python runtime.'}
+        accessory={<Button label="Test native imports" variant="secondary" loading={nativeRunning} onPress={() => void runNative()} accessibilityLabel="Test Streamlink native imports" />}
+      />
+      {nativeReport ? <Caption>{JSON.stringify(nativeReport, null, 2)}</Caption> : null}
     </Card>
   </>;
 }

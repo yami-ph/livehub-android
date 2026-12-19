@@ -1712,6 +1712,8 @@ export interface MaglevEngineApi {
   pythonRuntimeProbe(): Promise<PythonRuntimeProbeResult>;
   /** Read-only Streamlink package/dependency check and latest stable PyPI version comparison. */
   streamlinkRuntimeProbe(): Promise<StreamlinkRuntimeProbeResult>;
+  /** Test native extensions against existing embedded CPython without installing them. */
+  streamlinkNativeImportProbe(): Promise<StreamlinkNativeImportProbeResult>;
   /** The yt-dlp version the app downloaded itself, or null while the bundled one is in use. */
   videoSitesVersion(): Promise<string | null>;
   /** The yt-dlp version in use (null while the bundled one is) and when it was last checked (epoch ms, null if never). */
@@ -2050,6 +2052,13 @@ export interface PythonRuntimeProbeResult {
   pythonPath?: string;
   exitCode?: number;
   output?: string;
+}
+
+export interface StreamlinkNativeImportProbeResult {
+  ok: boolean; stage?: string; message?: string; abi?: string; python?: string;
+  modules?: Record<string, { ok: boolean; path?: string; error?: string }>;
+  ytDlpBaseline?: { ok: boolean; version?: string; error?: string };
+  probePath?: string; exitCode?: number; output?: string;
 }
 
 export interface StreamlinkRuntimeProbeResult {

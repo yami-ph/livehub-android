@@ -103,7 +103,7 @@ jobs:
 
   android:
     name: Build LiveHub debug APK
-    needs: rust-android
+    needs: [rust-android, streamlink-native-p4a]
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -127,6 +127,16 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.1.12297006"
           test -f "$ANDROID_HOME/ndk/27.1.12297006/source.properties"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: streamlink-native-p4a-*-poc
+          merge-multiple: false
+          path: build/streamlink-native-artifacts
+      - name: Package isolated native import-test assets
+        run: |
+          python3 scripts/package-streamlink-native-probe.py \
+            --artifacts build/streamlink-native-artifacts \
+            --output modules/maglev-engine/android/src/main/assets/streamlink-native-probe
       - uses: actions/download-artifact@v8
         with:
           pattern: jniLibs-*

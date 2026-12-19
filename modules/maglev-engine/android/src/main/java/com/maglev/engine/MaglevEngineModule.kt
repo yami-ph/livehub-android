@@ -39,6 +39,7 @@ import com.maglev.engine.update.UpdateStore
 import com.maglev.engine.videosites.VideoSites
 import com.maglev.engine.videosites.PythonRuntimeProbe
 import com.maglev.engine.videosites.StreamlinkRuntimeProbe
+import com.maglev.engine.videosites.StreamlinkNativeImportProbe
 import com.maglev.engine.videosites.signin.SignInCodes
 import com.maglev.engine.videosites.signin.SignInCookies
 import com.maglev.engine.videosites.signin.SignInException
@@ -1141,6 +1142,10 @@ class MaglevEngineModule : Module() {
         // Read-only Streamlink package/dependency diagnostic and latest published version check.
         AsyncFunction("streamlinkRuntimeProbe") { promise: Promise ->
             videoWork(promise) { StreamlinkRuntimeProbe.run(it) }
+        }
+
+        AsyncFunction("streamlinkNativeImportProbe") { promise: Promise ->
+            videoWork(promise) { StreamlinkNativeImportProbe.run(it) }
         }
 
         // The page's video files as trimmed yt-dlp JSON text: `{ ok: true, json }`. Errors: SITE_NOT_SUPPORTED,
