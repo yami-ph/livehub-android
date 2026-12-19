@@ -1,0 +1,190 @@
+name: LiveHub Android
+
+on:
+  push:
+    branches: [feat/livehub-android-foundation]
+    paths:
+      - '.github/workflows/livehub-android.yml'
+      - 'app.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'modules/**'
+      - 'components/**'
+      - 'app/**'
+      - 'plugins/**'
+      - 'scripts/**'
+      - 'src/**'
+      - 'android/**'
+      - 'native/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  streamlink-pure-python:
+    name: Build Streamlink pure-Python payload (POC)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Download universal wheels
+        run: |
+          mkdir -p build/streamlink-wheels
+          python -m pip download \
+            --only-binary=:all: --no-deps \
+            --platform any --python-version 312 --implementation cp --abi none \
+            --dest build/streamlink-wheels \
+            streamlink==8.6.3 certifi isodate pycountry PySocks requests trio \
+            trio-websocket urllib3 websocket-client attrs outcome sniffio \
+            sortedcontainers wsproto h11 idna charset-normalizer six
+      - name: Assemble and validate pure-Python payload
+        run: |
+          python scripts/build-streamlink-pure-payload.py \
+            --wheels build/streamlink-wheels \
+            --output build/streamlink-pure-python-payload.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: streamlink-pure-python-payload
+          path: build/streamlink-pure-python-payload.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  streamlink-native-p4a:
+    name: Build native dependencies (${{ matrix.abi }}) with Android recipes
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install Android build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake build-essential ccache cmake \
+            libffi-dev libltdl-dev libssl-dev libtool pkg-config zlib1g-dev zip unzip
+      - name: Install Android SDK and NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" "ndk;27.1.12297006"
+          test -f "$ANDROID_HOME/ndk/27.1.12297006/source.properties"
+      - name: Build CPython 3.12.11 native package distribution
+        env:
+          ABI: ${{ matrix.abi }}
+          ANDROID_HOME: /usr/local/lib/android/sdk
+        run: scripts/build-streamlink-native-p4a.sh "$ABI"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: streamlink-native-p4a-${{ matrix.abi }}-poc
+          path: build/streamlink-native-p4a/${{ matrix.abi }}/
+          if-no-files-found: warn
+          retention-days: 14
+
+  rust-android:
+    name: Build Maglev native engine
+    uses: ./.github/workflows/_rust-android.yml
+    with:
+      ref: ${{ github.sha }}
+      abis: arm64-v8a,armeabi-v7a
+      cache-so: true
+      save-cache: false
+
+  android:
+    name: Build LiveHub debug APK
+    needs: [rust-android, streamlink-native-p4a]
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      MAGLEV_ABIS: arm64-v8a,armeabi-v7a
+      GRADLE_OPTS: "-Xmx4g -Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.caching=true"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Accept Android SDK licenses and install NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.1.12297006"
+          test -f "$ANDROID_HOME/ndk/27.1.12297006/source.properties"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: streamlink-native-p4a-*-poc
+          merge-multiple: false
+          path: build/streamlink-native-artifacts
+      - name: Package isolated native import-test assets
+        run: |
+          python3 scripts/package-streamlink-native-probe.py \
+            --artifacts build/streamlink-native-artifacts \
+            --output modules/maglev-engine/android/src/main/assets/streamlink-native-probe
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: jniLibs-*
+          merge-multiple: true
+          path: modules/maglev-engine/android/src/main/jniLibs
+      - name: Verify native engine
+        run: |
+          for ABI in arm64-v8a armeabi-v7a; do
+            SO="modules/maglev-engine/android/src/main/jniLibs/$ABI/libmaglev_core.so"
+            test -s "$SO" || { echo "::error::Missing native engine for $ABI"; exit 1; }
+          done
+      - name: Install JavaScript dependencies
+        run: npm ci --legacy-peer-deps
+      - name: Verify standalone bundle configuration
+        run: node scripts/test-standalone-bundle.js
+      - name: Build filter resources
+        run: |
+          node scripts/build-filter-lists.js
+          node scripts/build-filter-resources.js
+      - name: Generate Android project
+        run: npx expo prebuild --platform android --clean
+      - name: Verify generated Gradle bundle configuration
+        run: |
+          grep -n -A3 -B1 'livehub-standalone-debug-bundle' android/app/build.gradle
+          grep -Fq 'debuggableVariants = []' android/app/build.gradle
+      - name: Build LiveHub debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+      - name: Locate and verify APK
+        id: apk
+        run: |
+          APK="$(find android/app/build/outputs/apk -type f -iname '*universal*.apk' -print -quit)"
+          if [ -z "$APK" ]; then
+            echo "::error::No universal APK found"
+            exit 1
+          fi
+          test -s "$APK"
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+          unzip -Z1 "$APK" | grep -Fxq 'assets/index.android.bundle'
+          for ABI in arm64-v8a armeabi-v7a; do
+            unzip -Z1 "$APK" | grep -Fxq "lib/$ABI/libmaglev_core.so"
+          done
+          echo "[SUCCESS] Universal APK contains JS bundle and both ARM native libraries"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: livehub-android-debug-universal
+          path: ${{ env.APK_PATH }}
+          if-no-files-found: error
+          retention-days: 14
