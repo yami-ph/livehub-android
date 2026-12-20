@@ -2069,6 +2069,12 @@ export interface StreamlinkRuntimeProbeResult {
   pythonHome?: string; exitCode?: number; output?: string;
 }
 
+export interface StreamlinkSmokeTestResult {
+  ok: boolean; stage?: string; message?: string; abi?: string; python?: string;
+  streamType?: string; bytes?: number; expectedBytes?: number; sha256?: string;
+  output?: string;
+}
+
 export interface VideoJob {
   id: string;
   url: string;
