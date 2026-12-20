@@ -83,6 +83,7 @@ import type {
   StreamlinkNativeImportProbeResult,
   StreamlinkSmokeTestResult,
   StreamlinkLiveTestResult,
+  StreamlinkLiveResolveResult,
 } from './MaglevEngine.types.ts';
 import { subtitleError } from './MaglevEngine.types.ts';
 import type { MaglevSettings } from './MaglevSettings.types.ts';
@@ -936,6 +937,11 @@ export class MaglevEngineBridge implements MaglevEngineApi {
   public async streamlinkLiveTest(url: string): Promise<StreamlinkLiveTestResult> {
     if (!NativeModule || typeof NativeModule.streamlinkLiveTest !== 'function') return { ok: false, stage: 'unavailable', message: 'Streamlink live URL test is not available in this build.' };
     try { return await NativeModule.streamlinkLiveTest(url) as StreamlinkLiveTestResult; }
+    catch (error) { return { ok: false, stage: 'bridge', message: error instanceof Error ? error.message : String(error) }; }
+  }
+  public async streamlinkLiveResolve(url: string): Promise<StreamlinkLiveResolveResult> {
+    if (!NativeModule || typeof NativeModule.streamlinkLiveResolve !== 'function') return { ok: false, stage: 'unavailable', message: 'Streamlink live recording is not available in this build.' };
+    try { return await NativeModule.streamlinkLiveResolve(url) as StreamlinkLiveResolveResult; }
     catch (error) { return { ok: false, stage: 'bridge', message: error instanceof Error ? error.message : String(error) }; }
   }
   public async videoSitesVersion(): Promise<string | null> {
