@@ -77,6 +77,7 @@ import type {
   CookiesFileInfo,
   VideoQueue,
   VideoJob,
+  StreamlinkLiveResolveResult,
 } from './MaglevEngine.types.ts';
 import { HEALTH_TAGS, LINK_QUEUE_MAX_ENTRIES, subtitleError } from './MaglevEngine.types.ts';
 import { blocksChanged } from './blocksDiff.ts';
@@ -1094,6 +1095,9 @@ export class MaglevMockEngine implements MaglevEngineApi {
   /** Dev and web only. The simulator can't read video pages, so it says so instead of inventing qualities. */
   public videoSitesResolve(_url: string, _readId?: string, _fresh?: boolean, _signIn?: SignInMode): Promise<EngineResult<{ json: string; readAt?: number; signIn: SignInUse }>> {
     return Promise.resolve({ ok: false, code: 'VIDEO_SITES_UNAVAILABLE', debugMessage: "Video sites aren't available in this build." });
+  }
+  public streamlinkLiveResolve(_url: string): Promise<StreamlinkLiveResolveResult> {
+    return Promise.resolve({ ok: false, stage: 'unavailable', message: 'Streamlink live recording is not available in the simulator.' });
   }
   public videoSitesOptions(_url: string, _readId: string, _takeOver?: string | null, _fresh?: boolean, _since?: number | null, _signIn?: SignInMode): Promise<EngineResult<{ json: string; readAt: number; signIn: SignInUse }>> {
     return Promise.resolve({ ok: false, code: 'VIDEO_SITES_UNAVAILABLE', debugMessage: "Video sites aren't available in this build." });
