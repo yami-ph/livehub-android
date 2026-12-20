@@ -26,7 +26,7 @@ const TYPES: readonly { value: VideoType; label: string }[] = [
 
 // Best available is the default; fixed resolutions remain available when you want to cap quality.
 const QUALITIES: readonly { value: StreamQuality; label: string }[] = [
-  { value: 'best', label: 'Best available' },
+  { value: 'best', label: 'Best' },
   { value: '2160', label: '2160p' },
   { value: '1440', label: '1440p' },
   { value: '1080', label: '1080p' },
