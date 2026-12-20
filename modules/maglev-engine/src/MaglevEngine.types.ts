@@ -1716,6 +1716,8 @@ export interface MaglevEngineApi {
   streamlinkNativeImportProbe(): Promise<StreamlinkNativeImportProbeResult>;
   /** Resolve a pasted BIGO/TikTok live-room URL and list qualities without recording. */
   streamlinkLiveTest(url: string): Promise<StreamlinkLiveTestResult>;
+  /** Resolve the Best HTTPStream URL and request headers for the native download queue. */
+  streamlinkLiveResolve(url: string): Promise<StreamlinkLiveResolveResult>;
   /** The yt-dlp version the app downloaded itself, or null while the bundled one is in use. */
   videoSitesVersion(): Promise<string | null>;
   /** The yt-dlp version in use (null while the bundled one is) and when it was last checked (epoch ms, null if never). */
@@ -2081,6 +2083,11 @@ export interface StreamlinkLiveTestResult {
   ok: boolean; stage?: string; message?: string; platform?: 'BIGO' | 'TikTok';
   abi?: string; python?: string; streamType?: string; qualities?: string[];
   errorType?: string; output?: string;
+}
+
+export interface StreamlinkLiveResolveResult extends StreamlinkLiveTestResult {
+  streamUrl?: string;
+  headers?: Record<string, string>;
 }
 
 export interface VideoJob {
