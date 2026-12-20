@@ -33,7 +33,7 @@ import hashlib, json, threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from streamlink import Streamlink
 
-segment = (b"\\x47" + (b"\\x00" * 187)) * 8
+segment = (b"\x47" + (b"\x00" * 187)) * 8
 playlist = b"#EXTM3U\\n#EXT-X-VERSION:3\\n#EXT-X-TARGETDURATION:2\\n#EXTINF:2.0,\\nsegment.ts\\n#EXT-X-ENDLIST\\n"
 
 class Handler(BaseHTTPRequestHandler):
