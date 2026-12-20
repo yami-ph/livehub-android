@@ -691,14 +691,14 @@ object VideoSiteInfo {
 
     /**
      * The row for a quality setting: `2160p`, `1440p`, `1080p`, `720p`, `480p` or `360p` is the tallest at or under it
-     * (else the smallest), `best` (older jobs) the same as 1080p, `audio` Audio only. Null when the read has no row Maglev can save, or for `ask`.
+     * (else the smallest), `best` selects the tallest available, `audio` Audio only. Null when the read has no row Maglev can save, or for `ask`.
      */
     fun pick(info: Info, quality: String): Option? {
         if (info.options.isEmpty()) return null
         if (quality == "audio") return info.options.firstOrNull { it.audioOnly }
         val videos = info.options.filter { !it.audioOnly }
         if (videos.isEmpty()) return null
-        val want = (if (quality == "best") BEST_HEIGHT else quality.removeSuffix("p").toIntOrNull()) ?: return null
+        val want = if (quality == "best") Int.MAX_VALUE else quality.removeSuffix("p").toIntOrNull() ?: return null
         val tall = videos.filter { it.height != null }
         return tall.filter { it.height!! <= want }.maxByOrNull { it.height!! }
             ?: tall.minByOrNull { it.height!! }
