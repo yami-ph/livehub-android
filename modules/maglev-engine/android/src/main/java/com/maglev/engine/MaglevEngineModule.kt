@@ -1157,6 +1157,9 @@ class MaglevEngineModule : Module() {
         AsyncFunction("streamlinkLiveTest") { url: String, promise: Promise ->
             videoWork(promise) { StreamlinkLiveTest.run(it, url) }
         }
+        AsyncFunction("streamlinkLiveResolve") { url: String, promise: Promise ->
+            videoWork(promise) { StreamlinkLiveTest.resolve(it, url) }
+        }
 
         // The page's video files as trimmed yt-dlp JSON text: `{ ok: true, json }`. Errors: SITE_NOT_SUPPORTED,
         // SITE_NEEDS_LOGIN, SITE_FAILED, VIDEO_SITES_UNAVAILABLE. Starts the library on the first call, off the main thread.
