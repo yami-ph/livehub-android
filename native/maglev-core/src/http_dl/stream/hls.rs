@@ -488,34 +488,30 @@ https://other.test/360.m3u8\n";
 
     #[test]
     fn live_sequence_tracker_deduplicates_overlapping_snapshots_and_detects_gaps() {
-        let first = parse_live_snapshot("#EXTM3U\
-#EXT-X-MEDIA-SEQUENCE:900\
-#EXTINF:2,\
-a.ts\
-#EXTINF:2,\
-b.ts\
-", BASE).unwrap();
+        let first = parse_live_snapshot(
+            "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:900\n#EXTINF:2,\na.ts\n#EXTINF:2,\nb.ts\n",
+            BASE,
+        )
+        .unwrap();
         let mut tracker = LiveSequenceTracker::default();
         let accepted = tracker.accept(&first).unwrap();
         assert_eq!(accepted.iter().map(|(s, _)| *s).collect::<Vec<_>>(), vec![900, 901]);
         assert_eq!(tracker.next_sequence(), Some(902));
 
-        let overlap = parse_live_snapshot("#EXTM3U\
-#EXT-X-MEDIA-SEQUENCE:901\
-#EXTINF:2,\
-b.ts\
-#EXTINF:2,\
-c.ts\
-", BASE).unwrap();
+        let overlap = parse_live_snapshot(
+            "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:901\n#EXTINF:2,\nb.ts\n#EXTINF:2,\nc.ts\n",
+            BASE,
+        )
+        .unwrap();
         let accepted = tracker.accept(&overlap).unwrap();
         assert_eq!(accepted.iter().map(|(s, _)| *s).collect::<Vec<_>>(), vec![902]);
         assert_eq!(accepted[0].1.url, "https://cdn.test/v/c.ts");
 
-        let gap = parse_live_snapshot("#EXTM3U\
-#EXT-X-MEDIA-SEQUENCE:904\
-#EXTINF:2,\
-e.ts\
-", BASE).unwrap();
+        let gap = parse_live_snapshot(
+            "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:904\n#EXTINF:2,\ne.ts\n",
+            BASE,
+        )
+        .unwrap();
         assert_eq!(tracker.accept(&gap), Err(StreamError::Live));
     }
 
