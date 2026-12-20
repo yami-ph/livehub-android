@@ -7,11 +7,15 @@ import java.net.URI
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
-/** Resolves a user-supplied BIGO or TikTok live-room URL without starting a recording. */
+/** Resolves BIGO/TikTok live rooms and can expose a direct HTTP stream for the existing download queue. */
 object StreamlinkLiveTest {
     private const val TIMEOUT_SECONDS = 65L
 
-    fun run(context: Context, rawUrl: String): Map<String, Any?> {
+    fun run(context: Context, rawUrl: String): Map<String, Any?> = execute(context, rawUrl, includeStream = false)
+
+    fun resolve(context: Context, rawUrl: String): Map<String, Any?> = execute(context, rawUrl, includeStream = true)
+
+    private fun execute(context: Context, rawUrl: String, includeStream: Boolean): Map<String, Any?> {
         val url = rawUrl.trim()
         val uri = try { URI(url) } catch (_: Throwable) {
             return mapOf("ok" to false, "stage" to "invalid-url", "message" to "Enter a valid BIGO or TikTok live-room URL.")
@@ -54,12 +58,26 @@ try:
     if not qualities:
         raise RuntimeError("Streamlink found no playable streams. The live room may be offline, private, region-restricted, or unsupported.")
     best = streams.get("best")
-    print(json.dumps({
+    selected = best or next(iter(streams.values()))
+    result = {
         "ok": True,
         "qualities": qualities,
-        "streamType": type(best).__name__ if best is not None else type(next(iter(streams.values()))).__name__,
+        "streamType": type(selected).__name__,
         "python": __import__("sys").version.split()[0]
-    }))
+    }
+    if os.environ.get("LIVEHUB_STREAMLINK_INCLUDE_STREAM") == "1":
+        if type(selected).__name__ != "HTTPStream":
+            raise RuntimeError("This live stream uses " + type(selected).__name__ + "; this recorder path currently supports HTTPStream.")
+        import requests
+        prepared = session.http.prepare_request(requests.Request(
+            method=selected.args.get("method", "GET"),
+            url=selected.url,
+            headers=selected.args.get("headers"),
+            cookies=selected.args.get("cookies")
+        ))
+        result["streamUrl"] = selected.url
+        result["headers"] = dict(prepared.headers)
+    print(json.dumps(result))
 except Exception as exc:
     print(json.dumps({
         "ok": False,
@@ -79,6 +97,7 @@ except Exception as exc:
                 environment()["PYTHONPATH"] = listOf(pure, native).joinToString(File.pathSeparator)
                 environment()["PATH"] = System.getenv("PATH").orEmpty() + File.pathSeparator + app.applicationInfo.nativeLibraryDir
                 environment()["LIVEHUB_STREAMLINK_TEST_URL"] = url
+                environment()["LIVEHUB_STREAMLINK_INCLUDE_STREAM"] = if (includeStream) "1" else "0"
             }.redirectErrorStream(true).redirectOutput(log).start()
         } catch (t: Throwable) {
             return mapOf("ok" to false, "stage" to "start-python", "platform" to platform, "message" to (t.message ?: t.javaClass.simpleName))
@@ -113,6 +132,17 @@ except Exception as exc:
             "qualities" to names,
             "errorType" to json.optString("errorType").takeIf { it.isNotBlank() },
             "message" to json.optString("error").takeIf { it.isNotBlank() },
+            "streamUrl" to json.optString("streamUrl").takeIf { it.isNotBlank() },
+            "headers" to json.optJSONObject("headers")?.let { obj ->
+                buildMap<String, String> {
+                    val keys = obj.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val value = obj.optString(key)
+                        if (value.isNotBlank()) put(key, value)
+                    }
+                }
+            },
             "output" to if (ok) null else output.takeLast(2500)
         )
     }
