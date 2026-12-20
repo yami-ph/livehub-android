@@ -162,6 +162,19 @@ fn data_lines(text: &str) -> Vec<&str> {
     text.trim_start_matches('\u{feff}').lines().map(str::trim).filter(|l| !l.is_empty()).collect()
 }
 
+/// Parses one snapshot of a live media playlist. Unlike `parse`, this accepts a playlist without ENDLIST.
+/// The returned segments are only those visible in this snapshot; callers must poll again and deduplicate them.
+/// This parser does not itself implement continuous recording.
+pub fn parse_live_media(text: &str, base: &str) -> Result<MediaPlan, StreamError> {
+    let lines = data_lines(text);
+    if lines.first().map(|l| l.starts_with("#EXTM3U")) != Some(true)
+        || lines.iter().any(|l| l.starts_with("#EXT-X-STREAM-INF"))
+    {
+        return Err(StreamError::Unsupported);
+    }
+    parse_media(&lines, base, true)
+}
+
 /// Reads a master or a media playlist. `base` is the playlist's own (final) link; every other link is resolved
 /// against it.
 pub fn parse(text: &str, base: &str) -> Result<Doc, StreamError> {
@@ -172,7 +185,7 @@ pub fn parse(text: &str, base: &str) -> Result<Doc, StreamError> {
     if lines.iter().any(|l| l.starts_with("#EXT-X-STREAM-INF")) {
         return parse_master(&lines, base).map(Doc::Master);
     }
-    parse_media(&lines, base).map(Doc::Media)
+    parse_media(&lines, base, false).map(Doc::Media)
 }
 
 fn parse_master(lines: &[&str], base: &str) -> Result<Master, StreamError> {
@@ -235,7 +248,7 @@ fn parse_master(lines: &[&str], base: &str) -> Result<Master, StreamError> {
     Ok(Master { variants, audio })
 }
 
-fn parse_media(lines: &[&str], base: &str) -> Result<MediaPlan, StreamError> {
+fn parse_media(lines: &[&str], base: &str, allow_live: bool) -> Result<MediaPlan, StreamError> {
     let mut media_seq: u64 = 0;
     let mut key: Option<KeyState> = None;
     let mut map: Option<(String, Option<(u64, u64)>, Option<KeyState>)> = None;
@@ -304,7 +317,7 @@ fn parse_media(lines: &[&str], base: &str) -> Result<MediaPlan, StreamError> {
     if segments.is_empty() {
         return Err(StreamError::Unsupported);
     }
-    if !endlist {
+    if !endlist && !allow_live {
         return Err(StreamError::Live);
     }
     let init = match map {
@@ -415,6 +428,25 @@ https://other.test/360.m3u8\n";
     fn no_endlist_is_live() {
         let text = "#EXTM3U\n#EXTINF:2,\na.ts\n#EXTINF:2,\nb.ts\n";
         assert_eq!(media(text), Err(StreamError::Live));
+        let snapshot = parse_live_media(text, BASE).unwrap();
+        assert_eq!(snapshot.segments.len(), 2);
+        assert!(!snapshot.fmp4);
+    }
+
+    #[test]
+    fn live_snapshot_resolves_urls_and_preserves_aes_keys() {
+        let text = "#EXTM3U\\n#EXT-X-MEDIA-SEQUENCE:41\\n#EXT-X-KEY:METHOD=AES-128,URI=\\\"key.bin\\\"\\n#EXTINF:3,\\nseg41.ts\\n#EXTINF:3,\\nseg42.ts\\n";
+        let snapshot = parse_live_media(text, BASE).unwrap();
+        assert_eq!(snapshot.segments.len(), 2);
+        assert_eq!(snapshot.segments[0].url, "https://cdn.test/v/seg41.ts");
+        assert_eq!(snapshot.segments[0].key.as_ref().unwrap().iv, iv_from_sequence(41));
+        assert_eq!(snapshot.segments[1].key.as_ref().unwrap().iv, iv_from_sequence(42));
+    }
+
+    #[test]
+    fn live_snapshot_does_not_accept_master_playlist() {
+        let text = "#EXTM3U\\n#EXT-X-STREAM-INF:BANDWIDTH=1000\\nvariant.m3u8\\n";
+        assert_eq!(parse_live_media(text, BASE), Err(StreamError::Unsupported));
     }
 
     #[test]
