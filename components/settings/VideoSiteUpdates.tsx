@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Pressable } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { maglevEngine } from 'maglev-engine';
 import { useMaglevEngine } from '../../context/EngineContext';
 import { Button, ExperimentalTag, ListRow, SectionHeader, Toggle } from '../ui';
@@ -47,6 +49,25 @@ async function readReport(): Promise<VideoSitesReport> {
 
 const VIDEO_SITES_CAPTION = "The part that reads video links from YouTube, X, Instagram and more. Experimental: some sites may fail. It downloads yt-dlp's newest release from GitHub in the background.";
 
+/** Long-press a diagnostic report to copy its complete, untruncated contents. */
+function CopyableDiagnosticLog({ children, copyText }: { children: React.ReactNode; copyText: string }) {
+  const { showNotice } = useMaglevEngine();
+  const copy = useCallback(async () => {
+    try {
+      await Clipboard.setStringAsync(copyText);
+      showNotice({ message: 'Logs copied' }, 2200);
+    } catch (error) {
+      showNotice({ message: error instanceof Error ? error.message : 'Could not copy logs', error: true }, 3500);
+    }
+  }, [copyText, showNotice]);
+  return (
+    <Pressable onLongPress={() => void copy()} delayLongPress={450} accessibilityRole="button" accessibilityHint="Long-press to copy the complete diagnostic log">
+      <Caption>{children}</Caption>
+      <Caption>Long-press to copy full log</Caption>
+    </Pressable>
+  );
+}
+
 /** Temporary read-only gate before adding Streamlink to the embedded Python runtime. */
 function PythonRuntimeDiagnostic() {
   const [running, setRunning] = useState(false);
@@ -79,7 +100,7 @@ function PythonRuntimeDiagnostic() {
             />
           }
         />
-        {report ? <Caption>{JSON.stringify(report, null, 2)}</Caption> : null}
+        {report ? <CopyableDiagnosticLog copyText={JSON.stringify(report, null, 2)}>{JSON.stringify(report, null, 2)}</CopyableDiagnosticLog> : null}
       </Card>
     </>
   );
@@ -119,19 +140,19 @@ function StreamlinkRuntimeChecker() {
     <Card>
       <ListRow title="Streamlink runtime" subtitle={report ? (report.ok ? 'Runtime check passed' : 'Check incomplete · ' + (report.stage ?? 'unknown stage')) : installed}
         accessory={<Button label="Check Streamlink" variant="secondary" loading={running} onPress={() => void run()} accessibilityLabel="Check Streamlink installation and updates" />} />
-      {report ? <Caption>{[installed, update, report.message, deps].filter(Boolean).join('\n\n')}</Caption> : null}
+      {report ? <CopyableDiagnosticLog copyText={JSON.stringify(report, null, 2)}>{[installed, update, report.message, deps].filter(Boolean).join('\n\n')}</CopyableDiagnosticLog> : null}
       <ListRow
         title="Native dependency compatibility"
         subtitle={nativeReport ? (nativeReport.ok ? 'All native imports and yt-dlp passed' : 'Import test failed · ' + (nativeReport.stage ?? 'unknown stage')) : 'Test lxml, PyCryptodome and CFFI against the existing Python runtime.'}
         accessory={<Button label="Test native imports" variant="secondary" loading={nativeRunning} onPress={() => void runNative()} accessibilityLabel="Test Streamlink native imports" />}
       />
-      {nativeReport ? <Caption>{JSON.stringify(nativeReport, null, 2)}</Caption> : null}
+      {nativeReport ? <CopyableDiagnosticLog copyText={JSON.stringify(nativeReport, null, 2)}>{JSON.stringify(nativeReport, null, 2)}</CopyableDiagnosticLog> : null}
       <ListRow
         title="Local HLS playback"
         subtitle={smokeReport ? (smokeReport.ok ? 'Streamlink read the local HLS fixture' : 'Smoke test failed · ' + (smokeReport.stage ?? 'unknown stage')) : 'Test playlist resolution and segment reading without an external stream.'}
         accessory={<Button label="Run HLS test" variant="secondary" loading={smokeRunning} onPress={() => void runSmoke()} accessibilityLabel="Run Streamlink local HLS smoke test" />}
       />
-      {smokeReport ? <Caption>{JSON.stringify(smokeReport, null, 2)}</Caption> : null}
+      {smokeReport ? <CopyableDiagnosticLog copyText={JSON.stringify(smokeReport, null, 2)}>{JSON.stringify(smokeReport, null, 2)}</CopyableDiagnosticLog> : null}
     </Card>
   </>;
 }
