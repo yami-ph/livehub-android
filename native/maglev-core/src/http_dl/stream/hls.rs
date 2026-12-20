@@ -59,7 +59,7 @@ pub struct LiveMediaSnapshot {
     pub plan: MediaPlan,
 }
 
-/// `KEY=value,KEY="quoted, value"` into upper-case keys and unquoted values. A comma inside quotes stays.
+/// Tracks which media-sequence numbers have already been accepted from successive live snapshots.\n/// A sliding playlist may repeat older segments; those are ignored, while a forward gap is reported so a\n/// recorder can stop rather than silently produce an incomplete file.\n#[derive(Debug, Clone, Default, PartialEq, Eq)]\npub struct LiveSequenceTracker {\n    next_sequence: Option<u64>,\n}\n\nimpl LiveSequenceTracker {\n    /// Accepts the not-yet-seen tail of a snapshot in playlist order. The first snapshot may begin at any sequence.\n    pub fn accept(&mut self, snapshot: &LiveMediaSnapshot) -> Result<Vec<(u64, Segment)>, StreamError> {\n        let first = snapshot.media_sequence;\n        let mut accepted = Vec::new();\n        let mut expected = self.next_sequence.unwrap_or(first);\n        for (index, segment) in snapshot.plan.segments.iter().enumerate() {\n            let sequence = first.checked_add(index as u64).ok_or(StreamError::Unsupported)?;\n            if sequence < expected { continue; }\n            if sequence > expected { return Err(StreamError::Live); }\n            accepted.push((sequence, segment.clone()));\n            expected = expected.checked_add(1).ok_or(StreamError::Unsupported)?;\n        }\n        if self.next_sequence.is_none() || !accepted.is_empty() { self.next_sequence = Some(expected); }\n        Ok(accepted)\n    }\n\n    /// The next media sequence expected from a later snapshot.\n    pub fn next_sequence(&self) -> Option<u64> { self.next_sequence }\n}\n\n/// `KEY=value,KEY="quoted, value"` into upper-case keys and unquoted values. A comma inside quotes stays.
 pub fn parse_attrs(s: &str) -> Vec<(String, String)> {
     let b: Vec<char> = s.chars().collect();
     let mut out = Vec::new();
@@ -458,7 +458,7 @@ https://other.test/360.m3u8\n";
     }
 
     #[test]
-    fn live_snapshot_exposes_media_sequence_and_target_duration() {
+    fn live_sequence_tracker_deduplicates_overlapping_snapshots_and_detects_gaps() {\n        let first = parse_live_snapshot("#EXTM3U\\n#EXT-X-MEDIA-SEQUENCE:900\\n#EXTINF:2,\\na.ts\\n#EXTINF:2,\\nb.ts\\n", BASE).unwrap();\n        let mut tracker = LiveSequenceTracker::default();\n        let accepted = tracker.accept(&first).unwrap();\n        assert_eq!(accepted.iter().map(|(s, _)| *s).collect::<Vec<_>>(), vec![900, 901]);\n        assert_eq!(tracker.next_sequence(), Some(902));\n\n        let overlap = parse_live_snapshot("#EXTM3U\\n#EXT-X-MEDIA-SEQUENCE:901\\n#EXTINF:2,\\nb.ts\\n#EXTINF:2,\\nc.ts\\n", BASE).unwrap();\n        let accepted = tracker.accept(&overlap).unwrap();\n        assert_eq!(accepted.iter().map(|(s, _)| *s).collect::<Vec<_>>(), vec![902]);\n        assert_eq!(accepted[0].1.url, "https://cdn.test/v/c.ts");\n\n        let gap = parse_live_snapshot("#EXTM3U\\n#EXT-X-MEDIA-SEQUENCE:904\\n#EXTINF:2,\\ne.ts\\n", BASE).unwrap();\n        assert_eq!(tracker.accept(&gap), Err(StreamError::Live));\n    }\n\n    fn live_snapshot_exposes_media_sequence_and_target_duration() {
         let text = "#EXTM3U\\n#EXT-X-TARGETDURATION:6\\n#EXT-X-MEDIA-SEQUENCE:900\\n#EXTINF:5.5,\\nseg900.ts\\n#EXTINF:5.5,\\nseg901.ts\\n";
         let snapshot = parse_live_snapshot(text, BASE).unwrap();
         assert_eq!(snapshot.media_sequence, 900);
