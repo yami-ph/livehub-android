@@ -82,6 +82,7 @@ import type {
   StreamlinkRuntimeProbeResult,
   StreamlinkNativeImportProbeResult,
   StreamlinkSmokeTestResult,
+  StreamlinkLiveTestResult,
 } from './MaglevEngine.types.ts';
 import { subtitleError } from './MaglevEngine.types.ts';
 import type { MaglevSettings } from './MaglevSettings.types.ts';
