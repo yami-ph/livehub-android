@@ -512,7 +512,7 @@ https://other.test/360.m3u8\n";
             BASE,
         )
         .unwrap();
-        assert_eq!(tracker.accept(&gap), Err(StreamError::Live));
+        assert!(matches!(tracker.accept(&gap), Err(StreamError::Live)));
     }
 
     #[test]
