@@ -50,6 +50,15 @@ pub enum Doc {
     Media(MediaPlan),
 }
 
+/// One parsed live media-playlist snapshot. The media sequence is the stable identity of its first segment;
+/// callers use it to ignore segments already written when a sliding playlist is polled again.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LiveMediaSnapshot {
+    pub media_sequence: u64,
+    pub target_duration_sec: Option<f64>,
+    pub plan: MediaPlan,
+}
+
 /// `KEY=value,KEY="quoted, value"` into upper-case keys and unquoted values. A comma inside quotes stays.
 pub fn parse_attrs(s: &str) -> Vec<(String, String)> {
     let b: Vec<char> = s.chars().collect();
@@ -165,14 +174,29 @@ fn data_lines(text: &str) -> Vec<&str> {
 /// Parses one snapshot of a live media playlist. Unlike `parse`, this accepts a playlist without ENDLIST.
 /// The returned segments are only those visible in this snapshot; callers must poll again and deduplicate them.
 /// This parser does not itself implement continuous recording.
-pub fn parse_live_media(text: &str, base: &str) -> Result<MediaPlan, StreamError> {
+pub fn parse_live_snapshot(text: &str, base: &str) -> Result<LiveMediaSnapshot, StreamError> {
     let lines = data_lines(text);
     if lines.first().map(|l| l.starts_with("#EXTM3U")) != Some(true)
         || lines.iter().any(|l| l.starts_with("#EXT-X-STREAM-INF"))
     {
         return Err(StreamError::Unsupported);
     }
-    parse_media(&lines, base, true)
+    let media_sequence = lines.iter()
+        .find_map(|l| l.strip_prefix("#EXT-X-MEDIA-SEQUENCE:"))
+        .map(|v| v.trim().parse().map_err(|_| StreamError::Unsupported))
+        .transpose()?
+        .unwrap_or(0);
+    let target_duration_sec = lines.iter()
+        .find_map(|l| l.strip_prefix("#EXT-X-TARGETDURATION:"))
+        .map(|v| v.trim().parse::<f64>().map_err(|_| StreamError::Unsupported))
+        .transpose()?;
+    let plan = parse_media(&lines, base, true)?;
+    Ok(LiveMediaSnapshot { media_sequence, target_duration_sec, plan })
+}
+
+/// Parses one snapshot of a live media playlist, without exposing its sequence metadata.
+pub fn parse_live_media(text: &str, base: &str) -> Result<MediaPlan, StreamError> {
+    Ok(parse_live_snapshot(text, base)?.plan)
 }
 
 /// Reads a master or a media playlist. `base` is the playlist's own (final) link; every other link is resolved
@@ -431,6 +455,16 @@ https://other.test/360.m3u8\n";
         let snapshot = parse_live_media(text, BASE).unwrap();
         assert_eq!(snapshot.segments.len(), 2);
         assert!(!snapshot.fmp4);
+    }
+
+    #[test]
+    fn live_snapshot_exposes_media_sequence_and_target_duration() {
+        let text = "#EXTM3U\\n#EXT-X-TARGETDURATION:6\\n#EXT-X-MEDIA-SEQUENCE:900\\n#EXTINF:5.5,\\nseg900.ts\\n#EXTINF:5.5,\\nseg901.ts\\n";
+        let snapshot = parse_live_snapshot(text, BASE).unwrap();
+        assert_eq!(snapshot.media_sequence, 900);
+        assert_eq!(snapshot.target_duration_sec, Some(6.0));
+        assert_eq!(snapshot.plan.segments.len(), 2);
+        assert_eq!(snapshot.plan.segments[1].url, "https://cdn.test/v/seg901.ts");
     }
 
     #[test]
