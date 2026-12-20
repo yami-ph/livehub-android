@@ -90,6 +90,8 @@ function StreamlinkRuntimeChecker() {
   const [report, setReport] = useState<Awaited<ReturnType<typeof maglevEngine.streamlinkRuntimeProbe>> | null>(null);
   const [nativeRunning, setNativeRunning] = useState(false);
   const [nativeReport, setNativeReport] = useState<Awaited<ReturnType<typeof maglevEngine.streamlinkNativeImportProbe>> | null>(null);
+  const [smokeRunning, setSmokeRunning] = useState(false);
+  const [smokeReport, setSmokeReport] = useState<Awaited<ReturnType<typeof maglevEngine.streamlinkSmokeTest>> | null>(null);
   const runNative = useCallback(async () => {
     setNativeRunning(true);
     try { setNativeReport(await maglevEngine.streamlinkNativeImportProbe()); }
@@ -101,6 +103,12 @@ function StreamlinkRuntimeChecker() {
     try { setReport(await maglevEngine.streamlinkRuntimeProbe()); }
     catch (error) { setReport({ ok: false, stage: 'ui', message: error instanceof Error ? error.message : String(error) }); }
     finally { setRunning(false); }
+  }, []);
+  const runSmoke = useCallback(async () => {
+    setSmokeRunning(true);
+    try { setSmokeReport(await maglevEngine.streamlinkSmokeTest()); }
+    catch (error) { setSmokeReport({ ok: false, stage: 'ui', message: error instanceof Error ? error.message : String(error) }); }
+    finally { setSmokeRunning(false); }
   }, []);
   const deps = report?.dependencies ? Object.entries(report.dependencies).map(([name, item]) => (item.ok ? '✓ ' : '✗ ') + name + (item.error ? ' — ' + item.error : '')).join('\n') : null;
   const installed = report ? (report.installedVersion ? 'Installed: ' + report.installedVersion : 'Streamlink is not installed') : 'Check the embedded Python runtime for Streamlink.';
@@ -118,6 +126,12 @@ function StreamlinkRuntimeChecker() {
         accessory={<Button label="Test native imports" variant="secondary" loading={nativeRunning} onPress={() => void runNative()} accessibilityLabel="Test Streamlink native imports" />}
       />
       {nativeReport ? <Caption>{JSON.stringify(nativeReport, null, 2)}</Caption> : null}
+      <ListRow
+        title="Local HLS playback"
+        subtitle={smokeReport ? (smokeReport.ok ? 'Streamlink read the local HLS fixture' : 'Smoke test failed · ' + (smokeReport.stage ?? 'unknown stage')) : 'Test playlist resolution and segment reading without an external stream.'}
+        accessory={<Button label="Run HLS test" variant="secondary" loading={smokeRunning} onPress={() => void runSmoke()} accessibilityLabel="Run Streamlink local HLS smoke test" />}
+      />
+      {smokeReport ? <Caption>{JSON.stringify(smokeReport, null, 2)}</Caption> : null}
     </Card>
   </>;
 }
