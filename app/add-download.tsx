@@ -64,6 +64,25 @@ const PAGE_READ_KEEPS: ReadonlySet<string> = new Set(['SITE_NEEDS_LOGIN', 'SITE_
 
 const INVALID_TEXT = "That isn't a link. Use a link that starts with http or https.";
 
+/** A supported BIGO/TikTok live room is recorded through Streamlink, not the VOD page reader. */
+function streamlinkLiveFileName(raw: string): string | null {
+  try {
+    const url = new URL(raw);
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
+    if ((host === 'tiktok.com' || host.endsWith('.tiktok.com'))) {
+      const match = url.pathname.match(/^\/@([^/]+)\/live(?:\/|$)/i);
+      return match ? `TikTok_${sanitizeFileName(decodeURIComponent(match[1]))}.ts` : null;
+    }
+    if (host === 'bigo.tv' || host.endsWith('.bigo.tv')) {
+      const match = url.pathname.match(/^\/(\d+)(?:\/|$)/);
+      return match ? `BIGO_${match[1]}.ts` : null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 const PART_OPTIONS: { value: DownloadParts; label: string }[] = PART_CHOICES.map((n) => ({ value: n, label: String(n) }));
 
 export default function AddDownloadScreen() {
@@ -83,6 +102,7 @@ export default function AddDownloadScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [errorView, setErrorView] = useState<ReturnType<typeof probeErrorView> | null>(null);
   const [probe, setProbe] = useState<UrlProbe | null>(null);
+  const [streamlinkLive, setStreamlinkLive] = useState(false);
   const [notAFile, setNotAFile] = useState(false);
   // The page has no video: the error shows its message with Back only.
   const [noVideo, setNoVideo] = useState(false);
@@ -124,7 +144,7 @@ export default function AddDownloadScreen() {
   const urlRef = useRef('');
   // A video link gets the Subtitles row.
   const fullName = probe ? baseName.trim() + splitName(probe.name).ext : '';
-  const subs = useSubtitlesAuto(!!probe && fileKind(fullName || probe.name) === 'video');
+  const subs = useSubtitlesAuto(!!probe && !streamlinkLive && fileKind(fullName || probe.name) === 'video');
   const allowLanRef = useRef(false);
   // The browser's sign-in the probe went out with; the download sends the same so both see the same file.
   const linkHeadersRef = useRef<Pick<DownloadOptions, 'headers'>>({});
@@ -167,6 +187,7 @@ export default function AddDownloadScreen() {
     setMessage(null);
     setErrorView(null);
     setProbe(null);
+    setStreamlinkLive(false);
     setSite(null);
     setPeek(null);
     setOptionId(null);
@@ -327,6 +348,15 @@ export default function AddDownloadScreen() {
       urlRef.current = input;
       linkHeadersRef.current = {};
       allowLanRef.current = allowLan;
+      // BIGO/TikTok live rooms use Streamlink's "best" stream and then enter the normal download queue.
+      const liveName = !cloudShare ? streamlinkLiveFileName(input) : null;
+      if (liveName) {
+        setStreamlinkLive(true);
+        setProbe({ name: liveName, size: null, resumable: false, urlDisplay: input, contentType: 'video/mp2t' });
+        setBaseName(splitName(liveName).base);
+        setPhase('ready');
+        return;
+      }
       // A video page (YouTube, X, Instagram...) has no file to probe: read the page for its videos.
       if (!cloudShare && isVideoLink(input)) {
         await readSite(input, mine, false, fresh, signIn);
@@ -550,16 +580,36 @@ export default function AddDownloadScreen() {
       const renamed = !fromError && probe && !nameInvalid && baseName.trim() + splitName(probe.name).ext !== probe.name
         ? baseName.trim() + splitName(probe.name).ext
         : null;
-      const res = await startDownload(urlRef.current, {
-        ...statsOption({ via: shareHere() ? 'share' : 'link', ...(privateOpen ? { noSite: true } : {}) }),
-        ...(allowLanRef.current ? { allowLan: true } : {}),
-        ...linkHeadersRef.current,
-        ...(renamed ? { name: renamed } : {}),
-        ...(folderPath ? { folder: folderPath } : {}),
-        sort: !folderPath && sortEnabled,
-        ...(explicitCategoryId ? { category: explicitCategoryId } : {}),
-        segments: parts,
-      });
+      let res;
+      if (streamlinkLive) {
+        const resolved = await maglevEngine.streamlinkLiveResolve(urlRef.current);
+        if (!resolved.ok || !resolved.streamUrl) {
+          haptic('fail');
+          setAddError(resolved.message || 'Streamlink could not prepare this live recording.');
+          setPhase('ready');
+          return;
+        }
+        res = await startDownload(resolved.streamUrl, {
+          ...statsOption({ via: 'video', format: videoFormat(null) }),
+          ...(resolved.headers && Object.keys(resolved.headers).length ? { headers: resolved.headers } : {}),
+          name: renamed ?? `${sanitizeFileName(baseName.trim()) || 'Live'}.ts`,
+          ...(folderPath ? { folder: folderPath } : {}),
+          sort: !folderPath && sortEnabled,
+          ...(explicitCategoryId ? { category: explicitCategoryId } : {}),
+          segments: 1,
+        });
+      } else {
+        res = await startDownload(urlRef.current, {
+          ...statsOption({ via: shareHere() ? 'share' : 'link', ...(privateOpen ? { noSite: true } : {}) }),
+          ...(allowLanRef.current ? { allowLan: true } : {}),
+          ...linkHeadersRef.current,
+          ...(renamed ? { name: renamed } : {}),
+          ...(folderPath ? { folder: folderPath } : {}),
+          sort: !folderPath && sortEnabled,
+          ...(explicitCategoryId ? { category: explicitCategoryId } : {}),
+          segments: parts,
+        });
+      }
       if (res.ok) {
         haptic('commit');
         if (probe && subs.show) {
