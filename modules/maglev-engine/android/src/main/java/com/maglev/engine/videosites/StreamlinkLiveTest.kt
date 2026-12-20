@@ -1,0 +1,119 @@
+package com.maglev.engine.videosites
+
+import android.content.Context
+import com.yausername.youtubedl_android.YoutubeDL
+import java.io.File
+import java.net.URI
+import java.util.concurrent.TimeUnit
+import org.json.JSONObject
+
+/** Resolves a user-supplied BIGO or TikTok live-room URL without starting a recording. */
+object StreamlinkLiveTest {
+    private const val TIMEOUT_SECONDS = 65L
+
+    fun run(context: Context, rawUrl: String): Map<String, Any?> {
+        val url = rawUrl.trim()
+        val uri = try { URI(url) } catch (_: Throwable) {
+            return mapOf("ok" to false, "stage" to "invalid-url", "message" to "Enter a valid BIGO or TikTok live-room URL.")
+        }
+        val host = uri.host?.lowercase()?.removePrefix("www.") ?: ""
+        val platform = when {
+            host == "tiktok.com" || host.endsWith(".tiktok.com") -> "TikTok"
+            host == "bigo.tv" || host.endsWith(".bigo.tv") -> "BIGO"
+            else -> null
+        }
+        if (uri.scheme != "https" || platform == null || uri.rawUserInfo != null || uri.path.isNullOrBlank() || uri.path == "/") {
+            return mapOf("ok" to false, "stage" to "unsupported-url", "message" to "Only HTTPS BIGO and TikTok live-room URLs are supported.")
+        }
+
+        val app = context.applicationContext
+        val runtime = StreamlinkRuntimeProbe.run(app)
+        if (runtime["ok"] != true) return mapOf("ok" to false, "stage" to "runtime-check", "platform" to platform, "runtime" to runtime)
+
+        val base = File(File(File(app.noBackupFilesDir, YoutubeDL.baseName), "packages"), "python/usr")
+        val python = File(app.applicationInfo.nativeLibraryDir, "libpython.so")
+        val pythonLib = File(base, "lib")
+        val cert = File(base, "etc/tls/cert.pem")
+        val ffmpeg = File(File(File(app.noBackupFilesDir, YoutubeDL.baseName), "packages/ffmpeg"), "usr/lib")
+        val aria2 = File(File(File(app.noBackupFilesDir, YoutubeDL.baseName), "packages/aria2c"), "usr/lib")
+        val pure = File(app.noBackupFilesDir, "streamlink-runtime/site-packages")
+        val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull { it == "arm64-v8a" || it == "armeabi-v7a" }
+            ?: return mapOf("ok" to false, "stage" to "unsupported-abi")
+        val native = File(File(app.noBackupFilesDir, "streamlink-native-probe"), abi)
+        val log = File(app.cacheDir, "streamlink-live-test.log")
+        log.delete()
+
+        val script = """
+import json, os
+from streamlink import Streamlink
+url = os.environ["LIVEHUB_STREAMLINK_TEST_URL"]
+try:
+    session = Streamlink()
+    streams = session.streams(url)
+    qualities = sorted(str(name) for name in streams.keys())
+    if not qualities:
+        raise RuntimeError("Streamlink found no playable streams. The live room may be offline, private, region-restricted, or unsupported.")
+    best = streams.get("best")
+    print(json.dumps({
+        "ok": True,
+        "qualities": qualities,
+        "streamType": type(best).__name__ if best is not None else type(next(iter(streams.values()))).__name__,
+        "python": __import__("sys").version.split()[0]
+    }))
+except Exception as exc:
+    print(json.dumps({
+        "ok": False,
+        "errorType": type(exc).__name__,
+        "error": (str(exc) or "Streamlink could not resolve this live room.")[:700],
+        "python": __import__("sys").version.split()[0]
+    }))
+""".trimIndent()
+
+        val process = try {
+            ProcessBuilder(python.absolutePath, "-c", script).apply {
+                environment()["PYTHONHOME"] = base.absolutePath
+                environment()["LD_LIBRARY_PATH"] = listOf(pythonLib, ffmpeg, aria2).filter { it.isDirectory }.joinToString(File.pathSeparator)
+                environment()["SSL_CERT_FILE"] = cert.absolutePath
+                environment()["HOME"] = base.absolutePath
+                environment()["TMPDIR"] = app.cacheDir.absolutePath
+                environment()["PYTHONPATH"] = listOf(pure, native).joinToString(File.pathSeparator)
+                environment()["PATH"] = System.getenv("PATH").orEmpty() + File.pathSeparator + app.applicationInfo.nativeLibraryDir
+                environment()["LIVEHUB_STREAMLINK_TEST_URL"] = url
+            }.redirectErrorStream(true).redirectOutput(log).start()
+        } catch (t: Throwable) {
+            return mapOf("ok" to false, "stage" to "start-python", "platform" to platform, "message" to (t.message ?: t.javaClass.simpleName))
+        }
+
+        val done = try { process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS) } catch (t: InterruptedException) {
+            Thread.currentThread().interrupt()
+            process.destroyForcibly()
+            return mapOf("ok" to false, "stage" to "wait-python", "platform" to platform, "message" to "Interrupted")
+        }
+        if (!done) {
+            process.destroyForcibly()
+            return mapOf("ok" to false, "stage" to "timeout", "platform" to platform, "message" to "Stream resolution timed out after $TIMEOUT_SECONDS seconds.")
+        }
+        val output = runCatching { log.readText().takeLast(5000).trim() }.getOrDefault("")
+        if (process.exitValue() != 0) return mapOf("ok" to false, "stage" to "python-execution", "platform" to platform, "exitCode" to process.exitValue(), "output" to output.takeLast(2500))
+        val jsonLine = output.lineSequence().lastOrNull { it.trim().startsWith("{") && it.trim().endsWith("}") }
+            ?: return mapOf("ok" to false, "stage" to "python-output", "platform" to platform, "message" to "Streamlink returned no structured result.", "output" to output.takeLast(2500))
+        val json = try { JSONObject(jsonLine) } catch (t: Throwable) {
+            return mapOf("ok" to false, "stage" to "python-output", "platform" to platform, "message" to (t.message ?: "Invalid JSON"), "output" to output.takeLast(2500))
+        }
+        val qualities = json.optJSONArray("qualities")
+        val names = if (qualities == null) emptyList() else (0 until qualities.length()).map { qualities.optString(it) }
+        val ok = json.optBoolean("ok", false)
+        return mapOf(
+            "ok" to ok,
+            "stage" to if (ok) "resolved" else "resolve-failed",
+            "platform" to platform,
+            "abi" to abi,
+            "python" to json.optString("python").takeIf { it.isNotBlank() },
+            "streamType" to json.optString("streamType").takeIf { it.isNotBlank() },
+            "qualities" to names,
+            "errorType" to json.optString("errorType").takeIf { it.isNotBlank() },
+            "message" to json.optString("error").takeIf { it.isNotBlank() },
+            "output" to if (ok) null else output.takeLast(2500)
+        )
+    }
+}
