@@ -81,6 +81,7 @@ import type {
   PythonRuntimeProbeResult,
   StreamlinkRuntimeProbeResult,
   StreamlinkNativeImportProbeResult,
+  StreamlinkSmokeTestResult,
 } from './MaglevEngine.types.ts';
 import { subtitleError } from './MaglevEngine.types.ts';
 import type { MaglevSettings } from './MaglevSettings.types.ts';
@@ -924,6 +925,11 @@ export class MaglevEngineBridge implements MaglevEngineApi {
   public async streamlinkNativeImportProbe(): Promise<StreamlinkNativeImportProbeResult> {
     if (!NativeModule || typeof NativeModule.streamlinkNativeImportProbe !== 'function') return { ok: false, stage: 'unavailable', message: 'Streamlink native import test is not available in this build.' };
     try { return await NativeModule.streamlinkNativeImportProbe() as StreamlinkNativeImportProbeResult; }
+    catch (error) { return { ok: false, stage: 'bridge', message: error instanceof Error ? error.message : String(error) }; }
+  }
+  public async streamlinkSmokeTest(): Promise<StreamlinkSmokeTestResult> {
+    if (!NativeModule || typeof NativeModule.streamlinkSmokeTest !== 'function') return { ok: false, stage: 'unavailable', message: 'Streamlink local HLS test is not available in this build.' };
+    try { return await NativeModule.streamlinkSmokeTest() as StreamlinkSmokeTestResult; }
     catch (error) { return { ok: false, stage: 'bridge', message: error instanceof Error ? error.message : String(error) }; }
   }
   public async videoSitesVersion(): Promise<string | null> {
