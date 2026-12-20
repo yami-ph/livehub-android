@@ -1148,6 +1148,11 @@ class MaglevEngineModule : Module() {
             videoWork(promise) { StreamlinkNativeImportProbe.run(it) }
         }
 
+        // Reads a deterministic loopback HLS fixture through Streamlink; no external account or stream is used.
+        AsyncFunction("streamlinkSmokeTest") { promise: Promise ->
+            videoWork(promise) { StreamlinkSmokeTest.run(it) }
+        }
+
         // The page's video files as trimmed yt-dlp JSON text: `{ ok: true, json }`. Errors: SITE_NOT_SUPPORTED,
         // SITE_NEEDS_LOGIN, SITE_FAILED, VIDEO_SITES_UNAVAILABLE. Starts the library on the first call, off the main thread.
         // The read runs under its own process id; [readId] lets the caller kill it with videoSitesCancel. The hold is
