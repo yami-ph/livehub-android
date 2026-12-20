@@ -28,8 +28,19 @@ object StreamlinkRuntimeProbe {
             .filter { !it.second.exists() }.map { it.first }
         if (missing.isNotEmpty()) return mapOf("ok" to false, "stage" to "layout", "message" to "Missing runtime files: " + missing.joinToString())
 
+        val purePayload = File(app.noBackupFilesDir, "streamlink-runtime/site-packages")
+        val nativePayload = File(File(app.noBackupFilesDir, "streamlink-native-probe"), android.os.Build.SUPPORTED_ABIS.firstOrNull { it == "arm64-v8a" || it == "armeabi-v7a" } ?: "unsupported")
+        try {
+            extractAsset(app, "streamlink-pure-python-payload.zip", purePayload)
+            extractAsset(app, "streamlink-native-probe/${nativePayload.name}.zip", nativePayload)
+        } catch (t: Throwable) {
+            return mapOf("ok" to false, "stage" to "payload-extract", "message" to (t.message ?: t.javaClass.simpleName))
+        }
+
         val script = """
-import importlib, json, sys
+import importlib, json, os, sys
+sys.path.insert(0, os.environ["LIVEHUB_STREAMLINK_NATIVE_PATH"])
+sys.path.insert(0, os.environ["LIVEHUB_STREAMLINK_PURE_PATH"])
 checks = {
  "streamlink":"streamlink", "certifi":"certifi", "isodate":"isodate",
  "pycountry":"pycountry", "PySocks":"socks", "requests":"requests",
@@ -57,6 +68,8 @@ print(json.dumps({"python":sys.version.split()[0],"installedVersion":version,"de
                 environment()["SSL_CERT_FILE"] = cert.absolutePath
                 environment()["HOME"] = usr.absolutePath
                 environment()["TMPDIR"] = app.cacheDir.absolutePath
+                environment()["LIVEHUB_STREAMLINK_PURE_PATH"] = purePayload.absolutePath
+                environment()["LIVEHUB_STREAMLINK_NATIVE_PATH"] = nativePayload.absolutePath
                 environment()["PATH"] = System.getenv("PATH").orEmpty() + File.pathSeparator + app.applicationInfo.nativeLibraryDir
             }.start()
         } catch (t: Throwable) {
@@ -103,6 +116,36 @@ print(json.dumps({"python":sys.version.split()[0],"installedVersion":version,"de
             "dependencies" to deps,
             "pythonHome" to usr.absolutePath
         )
+    }
+
+    /** Extracts a build-bundled payload once into app-private storage; never touches yt-dlp's Python home. */
+    private fun extractAsset(context: Context, assetName: String, destination: File) {
+        val marker = File(destination, ".complete")
+        if (marker.isFile) return
+        destination.deleteRecursively()
+        if (!destination.mkdirs()) throw IllegalStateException("Cannot create payload directory: ${destination.name}")
+        try {
+            context.assets.open(assetName).use { raw ->
+                java.util.zip.ZipInputStream(raw).use { zip ->
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        val target = File(destination, entry.name)
+                        if (!target.canonicalPath.startsWith(destination.canonicalPath + File.separator)) {
+                            throw SecurityException("Unsafe path in Streamlink payload")
+                        }
+                        if (entry.isDirectory) target.mkdirs() else {
+                            target.parentFile?.mkdirs()
+                            target.outputStream().use { output -> zip.copyTo(output) }
+                        }
+                        zip.closeEntry()
+                    }
+                }
+            }
+            marker.writeText("ok")
+        } catch (t: Throwable) {
+            destination.deleteRecursively()
+            throw t
+        }
     }
 
     private fun latestVersion(): Pair<String?, String?> {
