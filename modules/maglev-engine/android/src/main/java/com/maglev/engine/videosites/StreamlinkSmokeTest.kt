@@ -65,7 +65,7 @@ try:
         raise RuntimeError("Streamlink did not resolve the local HLS playlist")
     reader = streams["best"].open()
     try:
-        data = reader.read()
+        data = reader.read(len(segment))
     finally:
         reader.close()
     result = {
