@@ -523,6 +523,7 @@ export default function AddDownloadScreen() {
     setText(next);
     setMessage(null);
     setProbe(null);
+    setStreamlinkLive(false);
     setSite(null);
     setSoundOverride(null);
     setPhase('input');
