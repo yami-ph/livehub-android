@@ -24,8 +24,9 @@ const TYPES: readonly { value: VideoType; label: string }[] = [
   { value: 'audio', label: 'Audio' },
 ];
 
-// The list goes up to 2160p and has no "Best available": 4K only when it is picked here. Default 1080p.
+// Best available is the default; fixed resolutions remain available when you want to cap quality.
 const QUALITIES: readonly { value: StreamQuality; label: string }[] = [
+  { value: 'best', label: 'Best available' },
   { value: '2160', label: '2160p' },
   { value: '1440', label: '1440p' },
   { value: '1080', label: '1080p' },
