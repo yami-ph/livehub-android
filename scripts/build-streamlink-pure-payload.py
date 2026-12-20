@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Build a safe, pure-Python Streamlink payload from universal wheels.
+"""Build the isolated pure-Python Streamlink payload bundled by the Android app.
 
-Native dependencies (lxml and pycryptodome) are deliberately excluded. This
-artifact is a packaging proof only; it is not installed into the app runtime.
+Native dependencies (lxml and pycryptodome) are supplied separately per ABI.
 """
 from __future__ import annotations
 
@@ -39,7 +38,7 @@ def main() -> None:
 
     for wheel in wheels:
         # A universal wheel must have the platform-independent 'any' tag.
-        if not wheel.stem.endswith("-none-any") and not wheel.stem.endswith("-none-any"):
+        if not wheel.stem.endswith("-none-any"):
             raise SystemExit(f"Non-universal wheel rejected: {wheel.name}")
         package = normalized(wheel.name.split("-")[0])
         packages.add(package)
@@ -70,7 +69,7 @@ def main() -> None:
         for name, data in sorted(entries.items()):
             out.writestr(name, data)
         manifest = {
-            "purpose": "pure-Python Streamlink runtime payload proof; not installed by this build",
+            "purpose": "isolated pure-Python Streamlink runtime payload; extracted under app-private storage",
             "streamlink_version": "8.6.3",
             "packages": sorted(packages),
             "excluded_native_dependencies": EXCLUDED,
@@ -80,7 +79,7 @@ def main() -> None:
     os.replace(temp, args.output)
     print(f"[SUCCESS] Created {args.output} ({args.output.stat().st_size} bytes)")
     print(f"[INFO] Packages: {', '.join(sorted(packages))}")
-    print("[INFO] Native dependencies intentionally excluded: lxml, pycryptodome")
+    print("[INFO] Native dependencies supplied separately per Android ABI: lxml, pycryptodome, cffi")
 
 
 if __name__ == "__main__":
