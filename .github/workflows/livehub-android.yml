@@ -103,7 +103,7 @@ jobs:
 
   android:
     name: Build LiveHub debug APK
-    needs: [rust-android, streamlink-native-p4a]
+    needs: [rust-android, streamlink-native-p4a, streamlink-pure-python]
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -137,6 +137,16 @@ jobs:
           python3 scripts/package-streamlink-native-probe.py \
             --artifacts build/streamlink-native-artifacts \
             --output modules/maglev-engine/android/src/main/assets/streamlink-native-probe
+      - uses: actions/download-artifact@v8
+        with:
+          name: streamlink-pure-python-payload
+          path: build/streamlink-pure-python-payload
+      - name: Package isolated Streamlink pure-Python asset
+        run: |
+          mkdir -p modules/maglev-engine/android/src/main/assets
+          cp build/streamlink-pure-python-payload/streamlink-pure-python-payload.zip \
+            modules/maglev-engine/android/src/main/assets/streamlink-pure-python-payload.zip
+          unzip -t modules/maglev-engine/android/src/main/assets/streamlink-pure-python-payload.zip
       - uses: actions/download-artifact@v8
         with:
           pattern: jniLibs-*
