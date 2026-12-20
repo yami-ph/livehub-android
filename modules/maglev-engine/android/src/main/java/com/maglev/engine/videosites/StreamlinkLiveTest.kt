@@ -106,14 +106,18 @@ except Exception as exc:
         val done = try { process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS) } catch (t: InterruptedException) {
             Thread.currentThread().interrupt()
             process.destroyForcibly()
+            log.delete()
             return mapOf("ok" to false, "stage" to "wait-python", "platform" to platform, "message" to "Interrupted")
         }
         if (!done) {
             process.destroyForcibly()
+            log.delete()
             return mapOf("ok" to false, "stage" to "timeout", "platform" to platform, "message" to "Stream resolution timed out after $TIMEOUT_SECONDS seconds.")
         }
         val output = runCatching { log.readText().takeLast(5000).trim() }.getOrDefault("")
-        if (process.exitValue() != 0) return mapOf("ok" to false, "stage" to "python-execution", "platform" to platform, "exitCode" to process.exitValue(), "output" to output.takeLast(2500))
+        // A download resolution contains a short-lived signed URL and request cookies; never leave them in cache logs.
+        log.delete()
+        if (process.exitValue() != 0) return mapOf("ok" to false, "stage" to "python-execution", "platform" to platform, "exitCode" to process.exitValue(), "output" to if (includeStream) null else output.takeLast(2500))
         val jsonLine = output.lineSequence().lastOrNull { it.trim().startsWith("{") && it.trim().endsWith("}") }
             ?: return mapOf("ok" to false, "stage" to "python-output", "platform" to platform, "message" to "Streamlink returned no structured result.", "output" to output.takeLast(2500))
         val json = try { JSONObject(jsonLine) } catch (t: Throwable) {
@@ -143,7 +147,7 @@ except Exception as exc:
                     }
                 }
             },
-            "output" to if (ok) null else output.takeLast(2500)
+            "output" to if (ok || includeStream) null else output.takeLast(2500)
         )
     }
 }
