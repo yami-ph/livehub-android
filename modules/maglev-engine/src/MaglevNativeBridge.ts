@@ -932,6 +932,11 @@ export class MaglevEngineBridge implements MaglevEngineApi {
     try { return await NativeModule.streamlinkSmokeTest() as StreamlinkSmokeTestResult; }
     catch (error) { return { ok: false, stage: 'bridge', message: error instanceof Error ? error.message : String(error) }; }
   }
+  public async streamlinkLiveTest(url: string): Promise<StreamlinkLiveTestResult> {
+    if (!NativeModule || typeof NativeModule.streamlinkLiveTest !== 'function') return { ok: false, stage: 'unavailable', message: 'Streamlink live URL test is not available in this build.' };
+    try { return await NativeModule.streamlinkLiveTest(url) as StreamlinkLiveTestResult; }
+    catch (error) { return { ok: false, stage: 'bridge', message: error instanceof Error ? error.message : String(error) }; }
+  }
   public async videoSitesVersion(): Promise<string | null> {
     if (!NativeModule || typeof NativeModule.videoSitesVersion !== 'function') return null;
     try {
