@@ -522,13 +522,13 @@ https://other.test/360.m3u8\n";
 
     #[test]
     fn live_snapshot_reports_endlist_and_accepts_an_initially_empty_playlist() {
-        let empty = parse_live_snapshot("#EXTM3U\\n#EXT-X-TARGETDURATION:4\\n#EXT-X-MEDIA-SEQUENCE:12\\n", BASE).unwrap();
+        let empty = parse_live_snapshot("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:12\n", BASE).unwrap();
         assert_eq!(empty.media_sequence, 12);
         assert_eq!(empty.target_duration_sec, Some(4.0));
         assert!(!empty.end_list);
         assert!(empty.plan.segments.is_empty());
 
-        let complete = parse_live_snapshot("#EXTM3U\\n#EXT-X-MEDIA-SEQUENCE:12\\n#EXTINF:4,\\na.ts\\n#EXT-X-ENDLIST\\n", BASE).unwrap();
+        let complete = parse_live_snapshot("#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:12\n#EXTINF:4,\na.ts\n#EXT-X-ENDLIST\n", BASE).unwrap();
         assert!(complete.end_list);
         assert_eq!(complete.plan.segments.len(), 1);
     }
