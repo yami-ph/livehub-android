@@ -365,6 +365,9 @@ fn parse_media(lines: &[&str], base: &str, allow_live: bool) -> Result<MediaPlan
             // A live recording must not concatenate across a codec/timestamp discontinuity until the
             // writer can preserve and signal those boundaries in the output container.
             return Err(StreamError::Unsupported);
+        } else if l.starts_with("#EXT-X-GAP") && allow_live {
+            // A declared missing segment must not be silently fetched or skipped into an apparently complete file.
+            return Err(StreamError::Unsupported);
         } else if l.starts_with('#') {
             // VOD retains its established behavior for discontinuities. Live parsing rejects them above.
         } else {
@@ -627,6 +630,12 @@ f.mp4
             let text = format!("#EXTM3U\n#EXT-X-TARGETDURATION:{value}\n#EXTINF:1,\na.ts\n");
             assert_eq!(parse_live_snapshot(&text, BASE), Err(StreamError::Unsupported), "{value}");
         }
+    }
+
+    #[test]
+    fn live_snapshot_rejects_declared_gap_segments() {
+        let text = "#EXTM3U\n#EXTINF:2,\na.ts\n#EXT-X-GAP\n#EXTINF:2,\nb.ts\n";
+        assert_eq!(parse_live_snapshot(text, BASE), Err(StreamError::Unsupported));
     }
 
     #[test]
