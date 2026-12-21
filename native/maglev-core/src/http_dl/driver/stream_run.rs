@@ -969,6 +969,10 @@ impl Downloads {
                 runs[0].last_len = data.len() as u64;
                 runs[0].done = 1;
                 if tokio::task::block_in_place(|| runs[0].file.sync_data()).is_err() {
+                    runs[0].bytes = pos;
+                    runs[0].last_len = 0;
+                    runs[0].done = 0;
+                    let _ = tokio::task::block_in_place(|| runs[0].file.set_len(pos));
                     return TrackEnd::Broken;
                 }
                 self.update(c.id, |r, _| {
@@ -1028,6 +1032,8 @@ impl Downloads {
                     clock.excuse(waiting_since.elapsed(), Instant::now());
                 }
                 let pos = runs[0].bytes;
+                let previous_done = runs[0].done;
+                let previous_last_len = runs[0].last_len;
                 if let Err(e) = tokio::task::block_in_place(|| write_all_at(&runs[0].file, data, pos)) {
                     return TrackEnd::Fatal(io_event(&e, self.update(c.id, |_, l| l.attempts).unwrap_or(0)));
                 }
@@ -1037,6 +1043,12 @@ impl Downloads {
                 runs[0].next_sequence = sequence.checked_add(1);
                 clock.on_bytes(Instant::now(), len);
                 if tokio::task::block_in_place(|| runs[0].file.sync_data()).is_err() {
+                    // Do not let the sidecar move past bytes the filesystem did not confirm as durable.
+                    runs[0].bytes = pos;
+                    runs[0].last_len = previous_last_len;
+                    runs[0].done = previous_done;
+                    runs[0].next_sequence = Some(sequence);
+                    let _ = tokio::task::block_in_place(|| runs[0].file.set_len(pos));
                     return TrackEnd::Broken;
                 }
                 self.update(c.id, |r, _| {
