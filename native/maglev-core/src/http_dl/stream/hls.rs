@@ -219,7 +219,13 @@ pub fn parse_live_snapshot(text: &str, base: &str) -> Result<LiveMediaSnapshot, 
         .unwrap_or(0);
     let target_duration_sec = lines.iter()
         .find_map(|l| l.strip_prefix("#EXT-X-TARGETDURATION:"))
-        .map(|v| v.trim().parse::<f64>().map_err(|_| StreamError::Unsupported))
+        .map(|v| {
+            let seconds = v.trim().parse::<f64>().map_err(|_| StreamError::Unsupported)?;
+            if !seconds.is_finite() || seconds <= 0.0 {
+                return Err(StreamError::Unsupported);
+            }
+            Ok(seconds)
+        })
         .transpose()?;
     let end_list = lines.iter().any(|l| l.starts_with("#EXT-X-ENDLIST"));
     let plan = parse_media(&lines, base, true)?;
@@ -543,6 +549,14 @@ https://other.test/360.m3u8\n";
 
         let range = "#EXTM3U\\n#EXTINF:1,\\n#EXT-X-BYTERANGE:1@18446744073709551615\\nf.mp4\\n";
         assert_eq!(parse_live_snapshot(range, BASE), Err(StreamError::Unsupported));
+    }
+
+    #[test]
+    fn live_snapshot_rejects_invalid_target_durations() {
+        for value in ["0", "-1", "NaN", "inf", "not-a-number"] {
+            let text = format!("#EXTM3U\\n#EXT-X-TARGETDURATION:{value}\\n#EXTINF:1,\\na.ts\\n");
+            assert_eq!(parse_live_snapshot(&text, BASE), Err(StreamError::Unsupported), "{value}");
+        }
     }
 
     #[test]
