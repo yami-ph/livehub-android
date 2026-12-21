@@ -7,7 +7,7 @@ import java.net.URI
 import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
-/** Resolves BIGO/TikTok live rooms and can expose a direct HTTP stream for the existing download queue. */
+/** Resolves BIGO/TikTok live rooms and exposes HTTP or HLS streams to the existing download queue. */
 object StreamlinkLiveTest {
     private const val TIMEOUT_SECONDS = 65L
 
