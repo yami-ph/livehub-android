@@ -56,6 +56,8 @@ pub enum Doc {
 pub struct LiveMediaSnapshot {
     pub media_sequence: u64,
     pub target_duration_sec: Option<f64>,
+    /// True once the publisher has marked the media playlist complete with `#EXT-X-ENDLIST`.
+    pub end_list: bool,
     pub plan: MediaPlan,
 }
 
@@ -219,8 +221,9 @@ pub fn parse_live_snapshot(text: &str, base: &str) -> Result<LiveMediaSnapshot, 
         .find_map(|l| l.strip_prefix("#EXT-X-TARGETDURATION:"))
         .map(|v| v.trim().parse::<f64>().map_err(|_| StreamError::Unsupported))
         .transpose()?;
+    let end_list = lines.iter().any(|l| l.starts_with("#EXT-X-ENDLIST"));
     let plan = parse_media(&lines, base, true)?;
-    Ok(LiveMediaSnapshot { media_sequence, target_duration_sec, plan })
+    Ok(LiveMediaSnapshot { media_sequence, target_duration_sec, end_list, plan })
 }
 
 /// Parses one snapshot of a live media playlist, without exposing its sequence metadata.
@@ -367,7 +370,9 @@ fn parse_media(lines: &[&str], base: &str, allow_live: bool) -> Result<MediaPlan
             pending_dur = 0.0;
         }
     }
-    if segments.is_empty() {
+    // A live encoder may publish its playlist before the first media segment is ready. Keep that empty
+    // snapshot pollable; ordinary VOD parsing still rejects an empty playlist.
+    if segments.is_empty() && !allow_live {
         return Err(StreamError::Unsupported);
     }
     if !endlist && !allow_live {
@@ -513,6 +518,19 @@ https://other.test/360.m3u8\n";
         )
         .unwrap();
         assert!(matches!(tracker.accept(&gap), Err(StreamError::Live)));
+    }
+
+    #[test]
+    fn live_snapshot_reports_endlist_and_accepts_an_initially_empty_playlist() {
+        let empty = parse_live_snapshot("#EXTM3U\\n#EXT-X-TARGETDURATION:4\\n#EXT-X-MEDIA-SEQUENCE:12\\n", BASE).unwrap();
+        assert_eq!(empty.media_sequence, 12);
+        assert_eq!(empty.target_duration_sec, Some(4.0));
+        assert!(!empty.end_list);
+        assert!(empty.plan.segments.is_empty());
+
+        let complete = parse_live_snapshot("#EXTM3U\\n#EXT-X-MEDIA-SEQUENCE:12\\n#EXTINF:4,\\na.ts\\n#EXT-X-ENDLIST\\n", BASE).unwrap();
+        assert!(complete.end_list);
+        assert_eq!(complete.plan.segments.len(), 1);
     }
 
     #[test]
