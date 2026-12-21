@@ -329,6 +329,12 @@ fn parse_media(lines: &[&str], base: &str, allow_live: bool) -> Result<MediaPlan
         } else if let Some(rest) = l.strip_prefix("#EXT-X-KEY:") {
             key = parse_key(&parse_attrs(rest), base)?;
         } else if let Some(rest) = l.strip_prefix("#EXT-X-MAP:") {
+            // The current live writer emits one initialization segment at the start of the file. It cannot
+            // switch CMAF initialization sections mid-recording yet, so refuse rather than concatenate
+            // incompatible fragments into a file that appears complete.
+            if allow_live && map.is_some() {
+                return Err(StreamError::Unsupported);
+            }
             let attrs = parse_attrs(rest);
             let raw = attr(&attrs, "URI").ok_or(StreamError::Unsupported)?;
             let uri = resolve_url(base, raw).ok_or(StreamError::Unsupported)?;
@@ -350,9 +356,12 @@ fn parse_media(lines: &[&str], base: &str, allow_live: bool) -> Result<MediaPlan
             endlist = true;
         } else if l.starts_with("#EXT-X-I-FRAMES-ONLY") {
             return Err(StreamError::Unsupported);
+        } else if l.starts_with("#EXT-X-DISCONTINUITY") && allow_live {
+            // A live recording must not concatenate across a codec/timestamp discontinuity until the
+            // writer can preserve and signal those boundaries in the output container.
+            return Err(StreamError::Unsupported);
         } else if l.starts_with('#') {
-            // #EXT-X-DISCONTINUITY, #EXT-X-TARGETDURATION, #EXT-X-VERSION, comments: nothing to do.
-            // TS segments are simply concatenated across a discontinuity.
+            // VOD retains its established behavior for discontinuities. Live parsing rejects them above.
         } else {
             if segments.len() >= MAX_SEGMENTS {
                 return Err(StreamError::Unsupported);
@@ -572,6 +581,23 @@ f.mp4
             let text = format!("#EXTM3U\n#EXT-X-TARGETDURATION:{value}\n#EXTINF:1,\na.ts\n");
             assert_eq!(parse_live_snapshot(&text, BASE), Err(StreamError::Unsupported), "{value}");
         }
+    }
+
+    #[test]
+    fn live_snapshot_rejects_discontinuities_but_vod_behavior_is_unchanged() {
+        let text = "#EXTM3U\\n#EXTINF:2,\\na.ts\\n#EXT-X-DISCONTINUITY\\n#EXTINF:2,\\nb.ts\\n";
+        assert_eq!(parse_live_snapshot(text, BASE), Err(StreamError::Unsupported));
+        let vod = format!("{text}#EXT-X-ENDLIST");
+        assert_eq!(media(&vod).unwrap().segments.len(), 2);
+    }
+
+    #[test]
+    fn live_snapshot_rejects_initialization_map_changes() {
+        let text = "#EXTM3U\\n#EXT-X-MAP:URI=\\"init-a.mp4\\"\\n#EXTINF:2,\\na.m4s\\n#EXT-X-MAP:URI=\\"init-b.mp4\\"\\n#EXTINF:2,\\nb.m4s\\n";
+        assert_eq!(parse_live_snapshot(text, BASE), Err(StreamError::Unsupported));
+        // A single initialization section remains supported.
+        let single = "#EXTM3U\\n#EXT-X-MAP:URI=\\"init.mp4\\"\\n#EXTINF:2,\\na.m4s\\n";
+        assert!(parse_live_snapshot(single, BASE).unwrap().plan.init.is_some());
     }
 
     #[test]
