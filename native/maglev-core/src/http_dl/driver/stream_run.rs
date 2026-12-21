@@ -1766,6 +1766,7 @@ mod tests {
                 segments_done: 0,
                 segments_total: 0,
                 chunks: 6,
+                live: false,
             }),
             ..DlRecord::default()
         }
