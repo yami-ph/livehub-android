@@ -501,7 +501,20 @@ pub async fn resolve_live_hls(
             hls::Doc::Master(master) => master,
             hls::Doc::Media(_) => return Err(StreamError::Unsupported.into()),
         };
-        let selected = plan::select_hls(&master, spec)?;
+        // Streamlink's "best" selection may still expose a master playlist. Resolve its best video
+        // rendition here rather than assuming the first playlist entry is the highest quality.
+        let selected = if spec.variant_id == "best" {
+            let best = plan::best_hls_variant(&master).ok_or(StreamError::Unsupported)?;
+            let best_spec = StreamSpec {
+                kind: StreamKind::Hls,
+                variant_id: format!("v{}", best.index),
+                audio_id: None,
+                live: true,
+            };
+            plan::select_hls(&master, &best_spec)?
+        } else {
+            plan::select_hls(&master, spec)?
+        };
         if selected.audio_uri.is_some() {
             return Err(StreamError::Unsupported.into());
         }
@@ -514,7 +527,7 @@ pub async fn resolve_live_hls(
             bandwidth: selected.bandwidth,
         })
     } else {
-        if spec.variant_id != plan::SINGLE_VARIANT_ID {
+        if spec.variant_id != plan::SINGLE_VARIANT_ID && spec.variant_id != "best" {
             return Err(StreamError::Unsupported.into());
         }
         let snapshot = hls::parse_live_snapshot(&text, &final_url)?;
