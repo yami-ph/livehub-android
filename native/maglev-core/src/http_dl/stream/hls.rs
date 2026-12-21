@@ -554,7 +554,7 @@ https://other.test/360.m3u8\n";
     #[test]
     fn live_snapshot_rejects_invalid_target_durations() {
         for value in ["0", "-1", "NaN", "inf", "not-a-number"] {
-            let text = format!("#EXTM3U\\n#EXT-X-TARGETDURATION:{value}\\n#EXTINF:1,\\na.ts\\n");
+            let text = format!("#EXTM3U\n#EXT-X-TARGETDURATION:{value}\n#EXTINF:1,\na.ts\n");
             assert_eq!(parse_live_snapshot(&text, BASE), Err(StreamError::Unsupported), "{value}");
         }
     }
