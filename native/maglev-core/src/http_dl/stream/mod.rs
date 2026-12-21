@@ -178,6 +178,9 @@ pub struct StreamSpec {
     pub variant_id: String,
     #[serde(default, alias = "audioId")]
     pub audio_id: Option<String>,
+    /// The selected HLS media playlist is live and must use the rolling-segment transfer path.
+    #[serde(default)]
+    pub live: bool,
 }
 
 /// One file of `options.parts`: its link and, when the site states it exactly, its size in bytes.
@@ -211,6 +214,9 @@ pub struct StreamRec {
     /// Segments fetched at once for this stream (the Video stream chunks setting when it was added).
     #[serde(default = "default_chunks")]
     pub chunks: u32,
+    /// Live HLS recordings poll the playlist until ENDLIST or user cancellation.
+    #[serde(default)]
+    pub live: bool,
 }
 
 fn default_chunks() -> u32 {
@@ -219,7 +225,7 @@ fn default_chunks() -> u32 {
 
 impl StreamRec {
     pub fn spec(&self) -> StreamSpec {
-        StreamSpec { kind: self.kind, variant_id: self.variant_id.clone(), audio_id: self.audio_id.clone() }
+        StreamSpec { kind: self.kind, variant_id: self.variant_id.clone(), audio_id: self.audio_id.clone(), live: self.live }
     }
 }
 
@@ -612,6 +618,17 @@ mod tests {
     fn an_old_stream_record_with_no_chunk_count_reads_six() {
         let r: StreamRec = serde_json::from_str(r#"{"kind":"hls","variant_id":"v1","audio_id":null}"#).unwrap();
         assert_eq!(r.chunks, 6);
+    }
+
+    #[test]
+    fn live_stream_flag_is_optional_and_survives_record_round_trips() {
+        let old: StreamRec = serde_json::from_str(r#"{"kind":"hls","variant_id":"v1","audio_id":null}"#).unwrap();
+        assert!(!old.live);
+        let live = StreamRec { live: true, ..old };
+        let encoded = serde_json::to_string(&live).unwrap();
+        let decoded: StreamRec = serde_json::from_str(&encoded).unwrap();
+        assert!(decoded.live);
+        assert!(decoded.spec().live);
     }
 
     #[test]
