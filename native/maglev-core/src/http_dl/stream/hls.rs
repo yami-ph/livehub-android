@@ -585,7 +585,7 @@ f.mp4
 
     #[test]
     fn live_snapshot_rejects_discontinuities_but_vod_behavior_is_unchanged() {
-        let text = "#EXTM3U\\n#EXTINF:2,\\na.ts\\n#EXT-X-DISCONTINUITY\\n#EXTINF:2,\\nb.ts\\n";
+        let text = "#EXTM3U\n#EXTINF:2,\na.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:2,\nb.ts\n";
         assert_eq!(parse_live_snapshot(text, BASE), Err(StreamError::Unsupported));
         let vod = format!("{text}#EXT-X-ENDLIST");
         assert_eq!(media(&vod).unwrap().segments.len(), 2);
@@ -593,10 +593,10 @@ f.mp4
 
     #[test]
     fn live_snapshot_rejects_initialization_map_changes() {
-        let text = "#EXTM3U\\n#EXT-X-MAP:URI=\\"init-a.mp4\\"\\n#EXTINF:2,\\na.m4s\\n#EXT-X-MAP:URI=\\"init-b.mp4\\"\\n#EXTINF:2,\\nb.m4s\\n";
+        let text = "#EXTM3U\n#EXT-X-MAP:URI=\"init-a.mp4\"\n#EXTINF:2,\na.m4s\n#EXT-X-MAP:URI=\"init-b.mp4\"\n#EXTINF:2,\nb.m4s\n";
         assert_eq!(parse_live_snapshot(text, BASE), Err(StreamError::Unsupported));
         // A single initialization section remains supported.
-        let single = "#EXTM3U\\n#EXT-X-MAP:URI=\\"init.mp4\\"\\n#EXTINF:2,\\na.m4s\\n";
+        let single = "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:2,\na.m4s\n";
         assert!(parse_live_snapshot(single, BASE).unwrap().plan.init.is_some());
     }
 
