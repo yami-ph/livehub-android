@@ -66,16 +66,19 @@ try:
         "python": __import__("sys").version.split()[0]
     }
     if os.environ.get("LIVEHUB_STREAMLINK_INCLUDE_STREAM") == "1":
-        if type(selected).__name__ != "HTTPStream":
-            raise RuntimeError("This live stream uses " + type(selected).__name__ + "; this recorder path currently supports HTTPStream.")
+        stream_type = type(selected).__name__
+        if stream_type not in ("HTTPStream", "HLSStream"):
+            raise RuntimeError("This live stream uses " + stream_type + "; the recorder supports HTTPStream and HLSStream.")
         import requests
+        args = getattr(selected, "args", {})
         prepared = session.http.prepare_request(requests.Request(
-            method=selected.args.get("method", "GET"),
+            method=args.get("method", "GET"),
             url=selected.url,
-            headers=selected.args.get("headers"),
-            cookies=selected.args.get("cookies")
+            headers=args.get("headers"),
+            cookies=args.get("cookies")
         ))
         result["streamUrl"] = selected.url
+        result["streamKind"] = "hls" if stream_type == "HLSStream" else "http"
         result["headers"] = dict(prepared.headers)
     print(json.dumps(result))
 except Exception as exc:
@@ -133,6 +136,7 @@ except Exception as exc:
             "abi" to abi,
             "python" to json.optString("python").takeIf { it.isNotBlank() },
             "streamType" to json.optString("streamType").takeIf { it.isNotBlank() },
+            "streamKind" to json.optString("streamKind").takeIf { it == "http" || it == "hls" },
             "qualities" to names,
             "errorType" to json.optString("errorType").takeIf { it.isNotBlank() },
             "message" to json.optString("error").takeIf { it.isNotBlank() },
