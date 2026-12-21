@@ -451,7 +451,7 @@ mod tests {
 
     #[test]
     fn resume_cuts_to_the_recorded_length() {
-        let side = TrackSide { done: 12, bytes: 5000, total: 100, last_len: Some(400) };
+        let side = TrackSide { done: 12, bytes: 5000, total: 100, last_len: Some(400), next_sequence: None };
         // The file has more bytes than the record (the last segments were written, the sidecar lagged): cut back.
         assert_eq!(resume_point(Some(&side), 100, 5600), (12, 5000));
         assert_eq!(resume_point(Some(&side), 100, 5000), (12, 5000));
@@ -459,13 +459,13 @@ mod tests {
         assert_eq!(resume_point(Some(&side), 100, 4999), (0, 0));
         assert_eq!(resume_point(Some(&side), 99, 6000), (0, 0));
         assert_eq!(resume_point(None, 100, 6000), (0, 0));
-        let odd = TrackSide { done: 101, bytes: 1, total: 100, last_len: None };
+        let odd = TrackSide { done: 101, bytes: 1, total: 100, last_len: None, next_sequence: None };
         assert_eq!(resume_point(Some(&odd), 100, 10), (0, 0));
     }
 
     #[test]
     fn the_last_segment_must_match_what_the_part_holds() {
-        let side = TrackSide { done: 3, bytes: 30, total: 9, last_len: Some(4) };
+        let side = TrackSide { done: 3, bytes: 30, total: 9, last_len: Some(4), next_sequence: None };
         assert!(last_segment_matches(&side, b"abcd", b"abcd"));
         // Another rendition: same length, other bytes; or another length.
         assert!(!last_segment_matches(&side, b"abcd", b"abce"));
