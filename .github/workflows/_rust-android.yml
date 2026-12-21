@@ -81,7 +81,7 @@ jobs:
         run: |
           LOCKED=""
           if git ls-files --error-unmatch Cargo.lock >/dev/null 2>&1; then LOCKED="--locked"; fi
-          MAGLEV_FILTER_RESOURCES=../../build/filter-resources.json cargo test --lib $LOCKED
+          MAGLEV_FILTER_RESOURCES=../../modules/maglev-engine/android/src/main/assets/filter-resources.json cargo test --lib $LOCKED
 
   build:
     name: Build ${{ matrix.abi }}
