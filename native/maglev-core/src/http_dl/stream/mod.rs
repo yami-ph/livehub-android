@@ -468,6 +468,17 @@ pub struct LiveResolved {
 
 /// Resolves one live HLS media playlist without changing the VOD resolver. Master playlists are reduced to the
 /// selected video rendition; separate audio renditions are refused until the live mux path can coordinate them.
+/// Reloads a previously resolved live media playlist. The returned URL is the post-redirect URL to use
+/// for the next poll, and the snapshot is never interpreted as a complete recording unless it carries ENDLIST.
+pub async fn refresh_live_hls(
+    ctx: &fetch::ReqCtx,
+    playlist_url: &str,
+) -> Result<(String, hls::LiveMediaSnapshot), ResolveFail> {
+    let (text, final_url) = fetch::fetch_text(ctx, playlist_url).await?;
+    let snapshot = hls::parse_live_snapshot(&text, &final_url)?;
+    Ok((final_url, snapshot))
+}
+
 pub async fn resolve_live_hls(
     ctx: &fetch::ReqCtx,
     url: &str,
