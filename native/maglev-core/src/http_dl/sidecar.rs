@@ -36,6 +36,10 @@ pub struct TrackSide {
     /// before this field load as None and are never adopted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_len: Option<u64>,
+    /// Next HLS media-sequence number to fetch when this is a live recording.
+    /// Absent on VOD and older sidecars; never contains a signed URL or credential.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_sequence: Option<u64>,
 }
 
 /// The stream part of a resume record: one entry per track (video then audio, or one).
@@ -359,7 +363,7 @@ mod tests {
         let p = sidecar_path(&d, "a.mp4");
         let mut s = Sidecar::new("https://x.test/i.m3u8?token=SECRET", "a.mp4", Some(9), None);
         s.stream = Some(StreamSide {
-            tracks: vec![TrackSide { done: 3, bytes: 300, total: 10, last_len: Some(100) }, TrackSide { done: 1, bytes: 50, total: 4, last_len: None }],
+            tracks: vec![TrackSide { done: 3, bytes: 300, total: 10, last_len: Some(100), next_sequence: Some(903) }, TrackSide { done: 1, bytes: 50, total: 4, last_len: None, next_sequence: None }],
         });
         s.save(&p).unwrap();
         let back = Sidecar::load(&p).unwrap();
