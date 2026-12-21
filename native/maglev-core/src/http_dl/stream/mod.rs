@@ -477,28 +477,31 @@ pub async fn resolve_live_hls(
         return Err(StreamError::Unsupported.into());
     }
     let (text, final_url) = fetch::fetch_text(ctx, url).await?;
-    match hls::parse(&text, &final_url)? {
-        hls::Doc::Media(_) => {
-            if spec.variant_id != plan::SINGLE_VARIANT_ID {
-                return Err(StreamError::Unsupported.into());
-            }
-            let snapshot = hls::parse_live_snapshot(&text, &final_url)?;
-            Ok(LiveResolved { playlist_url: final_url, snapshot, height: None, bandwidth: 0 })
+    // The ordinary parser intentionally rejects live media playlists. Use it only for master playlists.
+    // A direct media playlist must go through the live snapshot parser.
+    if text.lines().any(|line| line.trim_start().starts_with("#EXT-X-STREAM-INF")) {
+        let master = match hls::parse(&text, &final_url)? {
+            hls::Doc::Master(master) => master,
+            hls::Doc::Media(_) => return Err(StreamError::Unsupported.into()),
+        };
+        let selected = plan::select_hls(&master, spec)?;
+        if selected.audio_uri.is_some() {
+            return Err(StreamError::Unsupported.into());
         }
-        hls::Doc::Master(master) => {
-            let selected = plan::select_hls(&master, spec)?;
-            if selected.audio_uri.is_some() {
-                return Err(StreamError::Unsupported.into());
-            }
-            let (media_text, playlist_url) = fetch::fetch_text(ctx, &selected.video_uri).await?;
-            let snapshot = hls::parse_live_snapshot(&media_text, &playlist_url)?;
-            Ok(LiveResolved {
-                playlist_url,
-                snapshot,
-                height: selected.height,
-                bandwidth: selected.bandwidth,
-            })
+        let (media_text, playlist_url) = fetch::fetch_text(ctx, &selected.video_uri).await?;
+        let snapshot = hls::parse_live_snapshot(&media_text, &playlist_url)?;
+        Ok(LiveResolved {
+            playlist_url,
+            snapshot,
+            height: selected.height,
+            bandwidth: selected.bandwidth,
+        })
+    } else {
+        if spec.variant_id != plan::SINGLE_VARIANT_ID {
+            return Err(StreamError::Unsupported.into());
         }
+        let snapshot = hls::parse_live_snapshot(&text, &final_url)?;
+        Ok(LiveResolved { playlist_url: final_url, snapshot, height: None, bandwidth: 0 })
     }
 }
 
