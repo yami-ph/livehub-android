@@ -1701,3 +1701,65 @@ fn a_record_with_no_id_takes_a_short_link_of_its_own_site_and_learns_the_id() {
     assert_eq!(site_of("vm.tiktok.com"), "tiktok.com");
     assert_eq!(site_of("www.bbc.co.uk"), "bbc.co.uk");
 }
+
+#[test]
+fn pausing_a_stream_does_not_overwrite_its_live_sequence_checkpoint() {
+    let dir = tmp("stream_pause_checkpoint");
+    std::fs::create_dir_all(&dir).unwrap();
+    let name = "live.ts";
+    let path = sidecar_path(&dir, name);
+    let mut side = crate::http_dl::sidecar::Sidecar::new("https://cdn.test/live.m3u8", name, None, None);
+    side.stream = Some(crate::http_dl::sidecar::StreamSide {
+        tracks: vec![crate::http_dl::sidecar::TrackSide {
+            done: 7,
+            bytes: 123_456,
+            total: 0,
+            last_len: Some(18_000),
+            next_sequence: Some(9_007),
+        }],
+    });
+    side.save(&path).unwrap();
+
+    let rec = DlRecord {
+        name: name.to_string(),
+        folder: dir.to_string_lossy().into_owned(),
+        stream: Some(StreamRec {
+            kind: StreamKind::Hls,
+            variant_id: "best".to_string(),
+            audio_id: None,
+            segments_done: 7,
+            segments_total: 0,
+            chunks: 3,
+            live: true,
+        }),
+        ..DlRecord::default()
+    };
+    write_record_sidecar(&rec, &Live::default());
+
+    let saved = crate::http_dl::sidecar::Sidecar::load(&path).unwrap();
+    assert_eq!(saved.stream.unwrap().tracks[0].next_sequence, Some(9_007));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn removing_a_download_while_keeping_its_file_keeps_the_sidecar() {
+    let dir = tmp("remove_keep_sidecar");
+    std::fs::create_dir_all(&dir).unwrap();
+    let name = "live.ts";
+    let part = part_path(&dir, name);
+    std::fs::write(&part, b"partial stream").unwrap();
+    let side_path = sidecar_path(&dir, name);
+    let side = crate::http_dl::sidecar::Sidecar::new("https://cdn.test/live.m3u8", name, None, None);
+    side.save(&side_path).unwrap();
+    let rec = DlRecord { name: name.to_string(), folder: dir.to_string_lossy().into_owned(), ..DlRecord::default() };
+
+    delete_files(&rec, false, false);
+
+    assert!(part.is_file());
+    assert!(side_path.is_file());
+    delete_files(&rec, true, false);
+    assert!(!part.exists());
+    assert!(!side_path.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
