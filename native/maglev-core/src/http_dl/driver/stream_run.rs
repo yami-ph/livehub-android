@@ -984,6 +984,11 @@ impl Downloads {
         }
 
         let mut limit = self.update(c.id, |r, _| r.down_limit_bps).unwrap_or(0);
+        let mut pacer = Pacer::default();
+        let mut paced = runs[0].bytes;
+        let mut last_report = Instant::now();
+        let mut report_held = runs[0].bytes;
+        let mut bps_smooth = 0.0_f64;
         loop {
             if self.state_of(c.id) != Some(State::Downloading) {
                 self.flush_stream_side(c, runs);
@@ -1051,11 +1056,40 @@ impl Downloads {
                     let _ = tokio::task::block_in_place(|| runs[0].file.set_len(pos));
                     return TrackEnd::Broken;
                 }
-                self.update(c.id, |r, _| {
-                    r.held = runs.iter().map(|x| x.bytes).sum();
-                    if let Some(st) = r.stream.as_mut() { st.segments_done = runs.iter().map(|x| x.done).sum(); }
+                let held = runs.iter().map(|x| x.bytes).sum::<u64>();
+                let done = runs.iter().map(|x| x.done).sum::<usize>();
+                let alive = self.update(c.id, |r, live_state| {
+                    r.held = held;
+                    if let Some(st) = r.stream.as_mut() { st.segments_done = done; }
+                    live_state.attempts = 0;
+                    live_state.denied = 0;
+                    live_state.stalled = false;
+                    r.state == State::Downloading
                 });
+                if alive != Some(true) {
+                    self.flush_stream_side(c, runs);
+                    return TrackEnd::Stopped;
+                }
                 self.flush_stream_side(c, runs);
+                if last_report.elapsed() >= REPORT_EVERY {
+                    let dt = last_report.elapsed().as_secs_f64().max(0.001);
+                    let instant_bps = held.saturating_sub(report_held) as f64 / dt;
+                    bps_smooth = if bps_smooth == 0.0 { instant_bps } else { bps_smooth * 0.6 + instant_bps * 0.4 };
+                    report_held = held;
+                    last_report = Instant::now();
+                    self.update(c.id, |rec, live_state| {
+                        live_state.bps = bps_smooth as u64;
+                        limit = rec.down_limit_bps;
+                    });
+                }
+                if limit > 0 {
+                    let wait = pacer.reserve(Instant::now(), held.saturating_sub(paced), limit);
+                    paced = held;
+                    if !wait.is_zero() {
+                        tokio::time::sleep(wait).await;
+                        clock.excuse(wait, Instant::now());
+                    }
+                }
             }
 
             if live.snapshot.end_list {
