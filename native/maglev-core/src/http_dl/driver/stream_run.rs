@@ -1005,6 +1005,7 @@ impl Downloads {
             // without advancing past any media segment that has not yet been written.
             if accepted.is_empty() {
                 runs[0].next_sequence = tracker.next_sequence();
+                self.update(c.id, |_, live_state| live_state.bps = 0);
                 self.flush_stream_side(c, runs);
             }
             for (sequence, segment) in accepted {
