@@ -334,7 +334,7 @@ fn parse_media(lines: &[&str], base: &str, allow_live: bool) -> Result<MediaPlan
                 None => None,
             };
             map = Some((uri, range, key.clone()));
-            map_key_seq = Some(media_seq + segments.len() as u64);
+            map_key_seq = Some(media_seq.checked_add(segments.len() as u64).ok_or(StreamError::Unsupported)?);
         } else if let Some(rest) = l.strip_prefix("#EXTINF:") {
             let d = rest.split(',').next().unwrap_or("").trim();
             pending_dur = d.parse().unwrap_or(0.0);
@@ -352,7 +352,7 @@ fn parse_media(lines: &[&str], base: &str, allow_live: bool) -> Result<MediaPlan
                 return Err(StreamError::Unsupported);
             }
             let url = resolve_url(base, l).ok_or(StreamError::Unsupported)?;
-            let seq = media_seq + segments.len() as u64;
+            let seq = media_seq.checked_add(segments.len() as u64).ok_or(StreamError::Unsupported)?;
             let range = match pending_range.take() {
                 Some((len, Some(off))) => Some((off, len)),
                 Some((len, None)) => match &last_range_end {
@@ -362,7 +362,7 @@ fn parse_media(lines: &[&str], base: &str, allow_live: bool) -> Result<MediaPlan
                 None => None,
             };
             if let Some((off, len)) = range {
-                last_range_end = Some((url.clone(), off + len));
+                last_range_end = Some((url.clone(), off.checked_add(len).ok_or(StreamError::Unsupported)?));
             }
             let seg_key = key.as_ref().map(|k| SegKey { uri: k.uri.clone(), iv: k.iv.unwrap_or_else(|| iv_from_sequence(seq)) });
             segments.push(Segment { url, range, key: seg_key, whole_file: false });
