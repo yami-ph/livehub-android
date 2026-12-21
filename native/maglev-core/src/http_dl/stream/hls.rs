@@ -556,6 +556,32 @@ https://other.test/360.m3u8\n";
     }
 
     #[test]
+    fn empty_live_snapshot_establishes_a_durable_sequence_checkpoint() {
+        let empty = parse_live_snapshot(
+            "#EXTM3U\\n#EXT-X-MEDIA-SEQUENCE:700\\n#EXT-X-TARGETDURATION:4\\n",
+            BASE,
+        ).unwrap();
+        let mut tracker = LiveSequenceTracker::default();
+        assert!(tracker.accept(&empty).unwrap().is_empty());
+        assert_eq!(tracker.next_sequence(), Some(700));
+
+        let still_empty = parse_live_snapshot(
+            "#EXTM3U\\n#EXT-X-MEDIA-SEQUENCE:700\\n#EXT-X-TARGETDURATION:4\\n",
+            BASE,
+        ).unwrap();
+        assert!(tracker.accept(&still_empty).unwrap().is_empty());
+        assert_eq!(tracker.next_sequence(), Some(700));
+
+        let first_media = parse_live_snapshot(
+            "#EXTM3U\\n#EXT-X-MEDIA-SEQUENCE:700\\n#EXTINF:4,\\nfirst.ts\\n",
+            BASE,
+        ).unwrap();
+        let accepted = tracker.accept(&first_media).unwrap();
+        assert_eq!(accepted.iter().map(|(seq, _)| *seq).collect::<Vec<_>>(), vec![700]);
+        assert_eq!(tracker.next_sequence(), Some(701));
+    }
+
+    #[test]
     fn live_snapshot_reports_endlist_and_accepts_an_initially_empty_playlist() {
         let empty = parse_live_snapshot("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:12\n", BASE).unwrap();
         assert_eq!(empty.media_sequence, 12);
