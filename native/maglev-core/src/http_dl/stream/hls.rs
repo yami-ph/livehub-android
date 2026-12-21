@@ -70,6 +70,11 @@ pub struct LiveSequenceTracker {
 }
 
 impl LiveSequenceTracker {
+    /// Restores the next media sequence from a live recording's sidecar. This is absent for a new recording and for older sidecars; in those cases the first snapshot establishes the start.
+    pub fn from_next_sequence(next_sequence: Option<u64>) -> Self {
+        Self { next_sequence }
+    }
+
     /// Accepts the not-yet-seen tail of a snapshot in playlist order. The first snapshot may begin at any sequence.
     pub fn accept(&mut self, snapshot: &LiveMediaSnapshot) -> Result<Vec<(u64, Segment)>, StreamError> {
         let first = snapshot.media_sequence;
@@ -533,6 +538,21 @@ https://other.test/360.m3u8\n";
         )
         .unwrap();
         assert!(matches!(tracker.accept(&gap), Err(StreamError::Live)));
+    }
+
+    #[test]
+    fn live_sequence_tracker_restores_its_checkpoint_and_ignores_old_overlap() {
+        let snapshot = parse_live_snapshot(
+            "#EXTM3U\\n#EXT-X-MEDIA-SEQUENCE:120\\n#EXTINF:2,\\nold.ts\\n#EXTINF:2,\\nnew.ts\\n",
+            BASE,
+        )
+        .unwrap();
+        let mut tracker = LiveSequenceTracker::from_next_sequence(Some(121));
+        let accepted = tracker.accept(&snapshot).unwrap();
+        assert_eq!(accepted.len(), 1);
+        assert_eq!(accepted[0].0, 121);
+        assert_eq!(accepted[0].1.url, "https://cdn.test/v/new.ts");
+        assert_eq!(tracker.next_sequence(), Some(122));
     }
 
     #[test]
