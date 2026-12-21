@@ -517,7 +517,7 @@ https://other.test/360.m3u8\n";
 
     #[test]
     fn live_snapshot_exposes_media_sequence_and_target_duration() {
-        let text = "#EXTM3U\\n#EXT-X-TARGETDURATION:6\\n#EXT-X-MEDIA-SEQUENCE:900\\n#EXTINF:5.5,\\nseg900.ts\\n#EXTINF:5.5,\\nseg901.ts\\n";
+        let text = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:900\n#EXTINF:5.5,\nseg900.ts\n#EXTINF:5.5,\nseg901.ts\n";
         let snapshot = parse_live_snapshot(text, BASE).unwrap();
         assert_eq!(snapshot.media_sequence, 900);
         assert_eq!(snapshot.target_duration_sec, Some(6.0));
@@ -527,7 +527,7 @@ https://other.test/360.m3u8\n";
 
     #[test]
     fn live_snapshot_resolves_urls_and_preserves_aes_keys() {
-        let text = "#EXTM3U\\n#EXT-X-MEDIA-SEQUENCE:41\\n#EXT-X-KEY:METHOD=AES-128,URI=\\\"key.bin\\\"\\n#EXTINF:3,\\nseg41.ts\\n#EXTINF:3,\\nseg42.ts\\n";
+        let text = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:41\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n#EXTINF:3,\nseg41.ts\n#EXTINF:3,\nseg42.ts\n";
         let snapshot = parse_live_media(text, BASE).unwrap();
         assert_eq!(snapshot.segments.len(), 2);
         assert_eq!(snapshot.segments[0].url, "https://cdn.test/v/seg41.ts");
@@ -537,7 +537,7 @@ https://other.test/360.m3u8\n";
 
     #[test]
     fn live_snapshot_does_not_accept_master_playlist() {
-        let text = "#EXTM3U\\n#EXT-X-STREAM-INF:BANDWIDTH=1000\\nvariant.m3u8\\n";
+        let text = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nvariant.m3u8\n";
         assert_eq!(parse_live_media(text, BASE), Err(StreamError::Unsupported));
     }
 
