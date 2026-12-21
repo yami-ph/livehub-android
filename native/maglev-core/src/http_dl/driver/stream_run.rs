@@ -85,6 +85,8 @@ struct TrackRun {
     bytes: u64,
     /// Byte length of the last whole segment (saved so a later add of the same video can check it).
     last_len: u64,
+    /// Next live HLS media-sequence number, persisted with the part file for pause/resume.
+    next_sequence: Option<u64>,
 }
 
 enum TrackEnd {
@@ -527,7 +529,7 @@ impl Downloads {
                 tracks: runs
                     .iter()
                     .zip(c.tracks.iter())
-                    .map(|(r, t)| TrackSide { done: r.done, bytes: r.bytes, total: t.items.len(), last_len: Some(r.last_len).filter(|n| *n > 0) })
+                    .map(|(r, t)| TrackSide { done: r.done, bytes: r.bytes, total: t.items.len(), last_len: Some(r.last_len).filter(|n| *n > 0), next_sequence: r.next_sequence })
                     .collect(),
             });
             // Skipped when the download was removed meanwhile.
@@ -699,6 +701,7 @@ impl Downloads {
             let flen = file.metadata().map(|m| m.len()).unwrap_or(0);
             let (mut done, mut bytes) = plan::resume_point(saved, t.items.len(), flen);
             let mut last_len = saved.and_then(|s| s.last_len).unwrap_or(0);
+            let next_sequence = saved.and_then(|s| s.next_sequence);
             // Parts taken over from an earlier add of the same video: another rendition can share the name and the
             // segment count, so one segment fetched again must equal the end of the part before it is trusted.
             if adopted && done > 0 {
@@ -714,7 +717,7 @@ impl Downloads {
                 self.dispatch(&id, io_event(&e, 0));
                 return;
             }
-            runs.push(TrackRun { file: Arc::new(file), done, bytes, last_len });
+            runs.push(TrackRun { file: Arc::new(file), done, bytes, last_len, next_sequence });
         }
         self.update(&id, |r, _| r.adopted = false);
         let held0: u64 = runs.iter().map(|r| r.bytes).sum();
