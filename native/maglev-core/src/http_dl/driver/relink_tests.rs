@@ -568,7 +568,7 @@ async fn start_over_through_a_pasted_link_is_for_a_paused_download_only() {
     // A stream never starts over (its segments are proven one by one): it takes a fresh link, and nothing changes.
     put(&d, &dir, port, State::NeedsLink);
     d.inner.lock().records.get_mut("dl_a").unwrap().stream =
-        Some(StreamRec { kind: StreamKind::Hls, variant_id: "v".into(), audio_id: None, segments_done: 1, segments_total: 4, chunks: 6 });
+        Some(StreamRec { kind: StreamKind::Hls, variant_id: "v".into(), audio_id: None, segments_done: 1, segments_total: 4, chunks: 6, live: false });
     let e = d.refresh_url("dl_a", &format!("http://127.0.0.1:{port}/index.m3u8"), r#"{"restart":true}"#).await.unwrap_err();
     assert_eq!(e.code, ErrorCode::InvalidState);
     assert_eq!(rec(&d).state, State::NeedsLink);
@@ -608,7 +608,7 @@ async fn start_over_on_its_own_link_only_for_a_whole_file_no_link_can_prove() {
         ("secret_link", |r| r.secret_link = true),
         ("from_read", |r| r.from_read = true),
         ("stream", |r| {
-            r.stream = Some(StreamRec { kind: StreamKind::Hls, variant_id: "v".into(), audio_id: None, segments_done: 1, segments_total: 4, chunks: 6 })
+            r.stream = Some(StreamRec { kind: StreamKind::Hls, variant_id: "v".into(), audio_id: None, segments_done: 1, segments_total: 4, chunks: 6, live: false })
         }),
     ];
     for (what, mark) in cut {
@@ -684,6 +684,7 @@ async fn a_paused_stream_does_not_take_a_new_link() {
         segments_done: 1,
         segments_total: 4,
         chunks: 6,
+        live: false,
     });
     let e = d.refresh_url("dl_a", &format!("http://127.0.0.1:{port}/same.bin"), "").await.unwrap_err();
     assert_eq!(e.code, ErrorCode::InvalidState);
@@ -996,7 +997,7 @@ async fn a_stream_never_continues_its_segments_from_another_page() {
         let mut inner = d.inner.lock();
         let r = inner.records.get_mut("dl_a").unwrap();
         r.page_url = Some("https://page.test/video/1".into());
-        r.stream = Some(StreamRec { kind: StreamKind::Hls, variant_id: "v".into(), audio_id: None, segments_done: 1, segments_total: 4, chunks: 6 });
+        r.stream = Some(StreamRec { kind: StreamKind::Hls, variant_id: "v".into(), audio_id: None, segments_done: 1, segments_total: 4, chunks: 6, live: false });
     }
     let opts = r#"{"page_url":"https://page.test/video/2","from_read":true}"#;
     let e = d.refresh_url("dl_a", &format!("http://127.0.0.1:{port}/index.m3u8"), opts).await.unwrap_err();
@@ -1070,7 +1071,7 @@ async fn a_stream_takes_its_own_page_spelled_another_way() {
         let mut inner = d.inner.lock();
         let r = inner.records.get_mut("dl_a").unwrap();
         r.page_url = Some("https://www.youtube.com/watch?v=abc".into());
-        r.stream = Some(StreamRec { kind: StreamKind::Hls, variant_id: "v".into(), audio_id: None, segments_done: 1, segments_total: 4, chunks: 6 });
+        r.stream = Some(StreamRec { kind: StreamKind::Hls, variant_id: "v".into(), audio_id: None, segments_done: 1, segments_total: 4, chunks: 6, live: false });
     }
     let opts = r#"{"page_url":"https://youtu.be/abc?si=x","from_read":true}"#;
     let res = d.refresh_url("dl_a", &format!("http://127.0.0.1:{port}/index.m3u8"), opts).await;
