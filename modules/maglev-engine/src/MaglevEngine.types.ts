@@ -2089,6 +2089,8 @@ export interface StreamlinkLiveTestResult {
 
 export interface StreamlinkLiveResolveResult extends StreamlinkLiveTestResult {
   streamUrl?: string;
+  /** The resolved transport: HTTPStream is a direct file URL; HLSStream is a live media/master playlist. */
+  streamKind?: 'http' | 'hls';
   headers?: Record<string, string>;
 }
 
