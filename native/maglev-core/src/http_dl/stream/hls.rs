@@ -543,7 +543,7 @@ https://other.test/360.m3u8\n";
     #[test]
     fn live_sequence_tracker_restores_its_checkpoint_and_ignores_old_overlap() {
         let snapshot = parse_live_snapshot(
-            "#EXTM3U\\n#EXT-X-MEDIA-SEQUENCE:120\\n#EXTINF:2,\\nold.ts\\n#EXTINF:2,\\nnew.ts\\n",
+            "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:120\n#EXTINF:2,\nold.ts\n#EXTINF:2,\nnew.ts\n",
             BASE,
         )
         .unwrap();
