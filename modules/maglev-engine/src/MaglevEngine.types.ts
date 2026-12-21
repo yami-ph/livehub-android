@@ -1078,6 +1078,8 @@ export interface StreamSelection {
   kind: StreamKind;
   variantId: string;
   audioId?: string | null;
+  /** True only when the selected HLS media playlist is a rolling live playlist. */
+  live?: boolean;
 }
 
 export interface StreamVariant {
