@@ -22,7 +22,7 @@ impl Downloads {
                 return Err(EngineError::new(ErrorCode::InvalidArgument, "Those download options aren't valid"));
             }
             parse_http_url(&p.audio.url)?;
-            opts.stream = Some(StreamSpec { kind: StreamKind::Parts, variant_id: "parts".to_string(), audio_id: None });
+            opts.stream = Some(StreamSpec { kind: StreamKind::Parts, variant_id: "parts".to_string(), audio_id: None, live: false });
         }
         let base_folder = opts
             .folder
@@ -63,9 +63,9 @@ impl Downloads {
         let block = self.first_block();
         let id = {
             let mut inner = self.inner.lock();
-            let want_stream = opts.stream.as_ref().map(|s| (s.variant_id.clone(), s.audio_id.clone()));
+            let want_stream = opts.stream.as_ref().map(|s| (s.variant_id.clone(), s.audio_id.clone(), s.live));
             let same_stream = |r: &DlRecord| {
-                r.stream.as_ref().map(|s| (s.variant_id.clone(), s.audio_id.clone())) == want_stream
+                r.stream.as_ref().map(|s| (s.variant_id.clone(), s.audio_id.clone(), s.live)) == want_stream
             };
             if let Some(existing) = inner.records.values().find(|r| {
                 (same_link(r, &url_str, &folder)
@@ -153,6 +153,7 @@ impl Downloads {
                     segments_done: 0,
                     segments_total: 0,
                     chunks: opts.stream_chunks.unwrap_or(super::stream::DEFAULT_IN_FLIGHT as u32),
+                    live: s.live,
                 }),
                 ..DlRecord::default()
             };
