@@ -79,6 +79,11 @@ impl LiveSequenceTracker {
     pub fn accept(&mut self, snapshot: &LiveMediaSnapshot) -> Result<Vec<(u64, Segment)>, StreamError> {
         let first = snapshot.media_sequence;
         let mut accepted = Vec::new();
+        // An empty playlist has no media identity to checkpoint yet. Do not pin the tracker to the
+        // default sequence (often zero) before the publisher announces its first actual segment.
+        if self.next_sequence.is_none() && snapshot.plan.segments.is_empty() {
+            return Ok(accepted);
+        }
         let mut expected = self.next_sequence.unwrap_or(first);
         for (index, segment) in snapshot.plan.segments.iter().enumerate() {
             let sequence = first.checked_add(index as u64).ok_or(StreamError::Unsupported)?;
@@ -559,21 +564,21 @@ https://other.test/360.m3u8\n";
     }
 
     #[test]
-    fn empty_live_snapshot_establishes_a_durable_sequence_checkpoint() {
+    fn empty_live_snapshots_wait_for_the_first_media_sequence() {
         let empty = parse_live_snapshot(
             "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:700\n#EXT-X-TARGETDURATION:4\n",
             BASE,
         ).unwrap();
         let mut tracker = LiveSequenceTracker::default();
         assert!(tracker.accept(&empty).unwrap().is_empty());
-        assert_eq!(tracker.next_sequence(), Some(700));
+        assert_eq!(tracker.next_sequence(), None);
 
         let still_empty = parse_live_snapshot(
             "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:700\n#EXT-X-TARGETDURATION:4\n",
             BASE,
         ).unwrap();
         assert!(tracker.accept(&still_empty).unwrap().is_empty());
-        assert_eq!(tracker.next_sequence(), Some(700));
+        assert_eq!(tracker.next_sequence(), None);
 
         let first_media = parse_live_snapshot(
             "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:700\n#EXTINF:4,\nfirst.ts\n",
