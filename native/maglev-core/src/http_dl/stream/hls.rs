@@ -535,13 +535,13 @@ https://other.test/360.m3u8\n";
 
     #[test]
     fn live_playlist_rejects_sequence_and_byte_range_overflow() {
-        let sequence = "#EXTM3U\\n#EXT-X-MEDIA-SEQUENCE:18446744073709551615\\n#EXTINF:1,\\na.ts\\n";
+        let sequence = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:18446744073709551615\n#EXTINF:1,\na.ts\n";
         assert_eq!(parse_live_snapshot(sequence, BASE), Err(StreamError::Unsupported));
 
-        let map = "#EXTM3U\\n#EXT-X-MEDIA-SEQUENCE:18446744073709551615\\n#EXT-X-MAP:URI=\\"init.mp4\\"\\n";
+        let map = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:18446744073709551615\n#EXT-X-MAP:URI=\\"init.mp4\\"\n";
         assert_eq!(parse_live_snapshot(map, BASE), Err(StreamError::Unsupported));
 
-        let range = "#EXTM3U\\n#EXTINF:1,\\n#EXT-X-BYTERANGE:1@18446744073709551615\\nf.mp4\\n";
+        let range = "#EXTM3U\n#EXTINF:1,\n#EXT-X-BYTERANGE:1@18446744073709551615\nf.mp4\n";
         assert_eq!(parse_live_snapshot(range, BASE), Err(StreamError::Unsupported));
     }
 
