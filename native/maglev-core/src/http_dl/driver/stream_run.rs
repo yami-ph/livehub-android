@@ -950,6 +950,7 @@ impl Downloads {
         };
         let mut playlist_url = live.playlist_url.clone();
         let initial_map = live.snapshot.plan.init.clone();
+        let fmp4 = live.snapshot.plan.fmp4 || initial_map.is_some();
         let mut tracker = stream::hls::LiveSequenceTracker::from_next_sequence(runs[0].next_sequence);
 
         // A CMAF init section is written once, before its first media fragment. On resume, done == 1 with
@@ -960,7 +961,7 @@ impl Downloads {
                     Ok(v) => v,
                     Err(e) => return e,
                 };
-                let data = if live.snapshot.plan.fmp4 { &bytes[..] } else { strip_ts_prefix(&bytes) };
+                let data = if fmp4 { &bytes[..] } else { strip_ts_prefix(&bytes) };
                 let pos = runs[0].bytes;
                 if let Err(e) = tokio::task::block_in_place(|| write_all_at(&runs[0].file, data, pos)) {
                     return TrackEnd::Fatal(io_event(&e, self.update(c.id, |_, l| l.attempts).unwrap_or(0)));
@@ -994,7 +995,9 @@ impl Downloads {
                 self.flush_stream_side(c, runs);
                 return TrackEnd::Stopped;
             }
-            if live.snapshot.plan.init != initial_map {
+            // Some sliding playlists omit an unchanged EXT-X-MAP after its original tag has scrolled out.
+            // A newly announced or changed map is still refused because this writer cannot switch init sections.
+            if live.snapshot.plan.init.as_ref().is_some_and(|map| initial_map.as_ref() != Some(map)) {
                 return TrackEnd::Fatal(Event::StreamRefused(DlError::StreamUnsupported));
             }
             let accepted = match tracker.accept(&live.snapshot) {
@@ -1015,7 +1018,7 @@ impl Downloads {
                     Ok(v) => v,
                     Err(e) => return e,
                 };
-                let data = if live.snapshot.plan.fmp4 { &bytes[..] } else { strip_ts_prefix(&bytes) };
+                let data = if fmp4 { &bytes[..] } else { strip_ts_prefix(&bytes) };
                 let len = data.len() as u64;
                 let held = runs.iter().map(|r| r.bytes).sum::<u64>();
                 let free = tokio::task::block_in_place(|| free_space(c.folder));
