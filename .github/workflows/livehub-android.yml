@@ -5,6 +5,7 @@ on:
     branches: [feat/livehub-android-foundation]
     paths:
       - '.github/workflows/livehub-android.yml'
+      - '.github/workflows/_rust-android.yml'
       - 'app.json'
       - 'package.json'
       - 'package-lock.json'
