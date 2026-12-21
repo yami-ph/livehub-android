@@ -110,6 +110,51 @@ fn end_of_fail(f: FetchFail) -> TrackEnd {
     }
 }
 
+/// Maps live playlist/segment resolution failures onto the existing download retry and refusal states.
+fn live_resolve_end(e: ResolveFail, typed_host: &str) -> TrackEnd {
+    match probe_fail_of(e, typed_host) {
+        ProbeFail::Net => TrackEnd::Broken,
+        ProbeFail::Auth(s) | ProbeFail::Refused(s) => TrackEnd::Status(s, None),
+        ProbeFail::Status(s, ra) => TrackEnd::Status(s, ra),
+        ProbeFail::LocalRedirect => TrackEnd::Fatal(Event::LocalRedirect),
+        ProbeFail::LanAddress => TrackEnd::Fatal(Event::LanAddress),
+        ProbeFail::Enospc => TrackEnd::Fatal(Event::Enospc),
+        ProbeFail::Stream(e) => TrackEnd::Fatal(Event::StreamRefused(stream_dl_error(e))),
+        ProbeFail::Html | ProbeFail::Playlist => TrackEnd::Fatal(Event::NotAFile),
+        ProbeFail::Share(p, _) => TrackEnd::Fatal(Event::ShareRefused(p.dl_error())),
+    }
+}
+
+/// Fetches one live segment or init section and decrypts AES-128 in memory, using the same key cache as VOD HLS.
+async fn fetch_live_segment(
+    ctx: &ReqCtx,
+    segment: &stream::Segment,
+    keys: &mut HashMap<String, [u8; 16]>,
+) -> Result<Vec<u8>, TrackEnd> {
+    let bytes = fetch::fetch_vec(ctx, &segment.url, segment.range, MAX_SEGMENT_BYTES)
+        .await.map_err(end_of_fail)?;
+    match &segment.key {
+        None => Ok(bytes),
+        Some(k) => {
+            let key = match keys.get(&k.uri).copied() {
+                Some(v) => v,
+                None => {
+                    let value = fetch::fetch_vec(ctx, &k.uri, None, 64).await.map_err(end_of_fail)?;
+                    if value.len() != 16 {
+                        return Err(TrackEnd::Fatal(Event::StreamRefused(DlError::StreamUnsupported)));
+                    }
+                    let mut a = [0u8; 16];
+                    a.copy_from_slice(&value);
+                    keys.insert(k.uri.clone(), a);
+                    a
+                }
+            };
+            tokio::task::block_in_place(|| fetch::decrypt_aes128_cbc(&key, &k.iv, &bytes))
+                .map_err(|_| TrackEnd::Fatal(Event::StreamRefused(DlError::StreamUnsupported)))
+        }
+    }
+}
+
 type Fetched = Result<Vec<u8>, FetchFail>;
 
 /// One segment being fetched. The window holds them in file order, the first being the next to write.
@@ -211,6 +256,20 @@ impl Downloads {
     /// memory only, so after a restart it asks for a new link (404/410 handling, `LINK_EXPIRED`).
     async fn resolve_stream(&self, id: &str, ctx: &ReqCtx, url: &str, spec: &StreamSpec) -> Result<Resolved, ResolveFail> {
         if spec.kind != StreamKind::Parts {
+            if spec.live {
+                let live = stream::resolve_live_hls(ctx, url, spec).await?;
+                let media = &live.snapshot.plan;
+                return Ok(Resolved {
+                    tracks: vec![TrackPlan {
+                        role: stream::TrackRole::Main,
+                        items: media.items(),
+                        fmp4: media.fmp4,
+                    }],
+                    duration_sec: media.duration_sec,
+                    est_bytes: None,
+                    height: live.height,
+                });
+            }
             let resolved = stream::resolve(ctx, url, spec).await?;
             // An audio save (`.m4a`, or `.mp3` made from it) takes only the sound of the stream.
             let audio = self.update(id, |r, _| r.extract_audio).unwrap_or(false);
@@ -250,9 +309,10 @@ impl Downloads {
             _ => resolved.extension(),
         };
         let wanted = sanitize_filename(&plan::output_name(&base, resolved.height, ext));
-        let total_items = resolved.total_items();
-        // An estimate larger than the whole volume is no size at all: it is not stored, so no space check refuses on it.
-        let est = plan::usable_est(resolved.est_bytes, self.estimate_volume_total());
+        let total_items = if st.live { 0 } else { resolved.total_items() };
+        // Live streams have no known end or total size. Do not turn the first rolling playlist window into a false
+        // progress total or a storage estimate.
+        let est = if st.live { None } else { plan::usable_est(resolved.est_bytes, self.estimate_volume_total()) };
         self.finalize_pending_sort(id, &wanted, None)?;
         // Maglev's own parts or finished file of this same video, when the add came from a site read.
         let shape: Vec<(String, usize)> = resolved
@@ -664,11 +724,9 @@ impl Downloads {
             }
         };
 
-        let n_items = resolved.total_items();
-        // The size is what this resolve says, every time: an estimate larger than the whole volume (`plan::usable_est`)
-        // or none at all replaces an older stored one with unknown, so neither the start check below nor a storage pause
-        // clearing refuses on a size from an earlier, different playlist.
-        let est = plan::usable_est(resolved.est_bytes, self.estimate_volume_total());
+        let n_items = if spec.live { 0 } else { resolved.total_items() };
+        // A live playlist is a moving window, not a finite total. Keep its size and segment total unknown.
+        let est = if spec.live { None } else { plan::usable_est(resolved.est_bytes, self.estimate_volume_total()) };
         let (folder, name) = self
             .update(&id, |r, _| {
                 if let Some(s) = r.stream.as_mut() {
@@ -699,12 +757,19 @@ impl Downloads {
             };
             let saved = side.as_ref().filter(|s| s.tracks.len() == tracks.len()).and_then(|s| s.tracks.get(i));
             let flen = file.metadata().map(|m| m.len()).unwrap_or(0);
-            let (mut done, mut bytes) = plan::resume_point(saved, t.items.len(), flen);
-            let mut last_len = saved.and_then(|s| s.last_len).unwrap_or(0);
+            let (mut done, mut bytes) = if spec.live {
+                match saved.filter(|s| s.bytes <= flen && (s.next_sequence.is_some() || (t.fmp4 && s.done == 1))) {
+                    Some(s) => (s.done, s.bytes),
+                    None => (0, 0),
+                }
+            } else {
+                plan::resume_point(saved, t.items.len(), flen)
+            };
+            let mut last_len = if spec.live && done == 0 { 0 } else { saved.and_then(|s| s.last_len).unwrap_or(0) };
             let next_sequence = saved.and_then(|s| s.next_sequence);
             // Parts taken over from an earlier add of the same video: another rendition can share the name and the
             // segment count, so one segment fetched again must equal the end of the part before it is trusted.
-            if adopted && done > 0 {
+            if adopted && done > 0 && !spec.live {
                 let holds = match saved {
                     Some(s) => self.last_segment_holds(&ctx, t, s, &file, bytes).await,
                     None => false,
@@ -755,30 +820,21 @@ impl Downloads {
         });
         let mut keys: HashMap<String, [u8; 16]> = HashMap::new();
         let mut clock = StallClock::new(Instant::now());
-        for ti in 0..tracks.len() {
+        if spec.live {
             loop {
-                if runs[ti].done >= tracks[ti].items.len() {
-                    break;
-                }
-                match self.run_track(&c, ti, &mut runs, &mut keys, &mut clock, &mut boost).await {
+                match self.run_live_track(&c, &url, &spec, &mut runs, &mut keys, &mut clock).await {
                     TrackEnd::Done => break,
                     TrackEnd::Stopped => return,
                     TrackEnd::Broken => {
                         self.flush_stream_side(&c, &runs);
-                        if !self.after_break(&id, &mut clock).await {
-                            return;
-                        }
+                        if !self.after_break(&id, &mut clock).await { return; }
                     }
                     TrackEnd::Stalled => {
-                        if !self.stall_retry(&id, Some(&mut clock)).await {
-                            return;
-                        }
+                        if !self.stall_retry(&id, Some(&mut clock)).await { return; }
                     }
                     TrackEnd::Status(s, ra) => {
                         self.flush_stream_side(&c, &runs);
-                        if !self.handle_status(&id, s, ra).await {
-                            return;
-                        }
+                        if !self.handle_status(&id, s, ra).await { return; }
                     }
                     TrackEnd::Send(e) => {
                         self.flush_stream_side(&c, &runs);
@@ -786,14 +842,54 @@ impl Downloads {
                             self.dispatch(&id, refusal_event(r));
                             return;
                         }
-                        if !self.transient(&id, None).await {
-                            return;
-                        }
+                        if !self.transient(&id, None).await { return; }
                     }
                     TrackEnd::Fatal(ev) => {
                         self.flush_stream_side(&c, &runs);
                         self.dispatch(&id, ev);
                         return;
+                    }
+                }
+            }
+            // ENDLIST turns the unknown live total into the exact number of segments actually written.
+            self.update(&id, |r, _| {
+                if let Some(st) = r.stream.as_mut() {
+                    st.segments_total = st.segments_done;
+                }
+            });
+        } else {
+            for ti in 0..tracks.len() {
+                loop {
+                    if runs[ti].done >= tracks[ti].items.len() {
+                        break;
+                    }
+                    match self.run_track(&c, ti, &mut runs, &mut keys, &mut clock, &mut boost).await {
+                        TrackEnd::Done => break,
+                        TrackEnd::Stopped => return,
+                        TrackEnd::Broken => {
+                            self.flush_stream_side(&c, &runs);
+                            if !self.after_break(&id, &mut clock).await { return; }
+                        }
+                        TrackEnd::Stalled => {
+                            if !self.stall_retry(&id, Some(&mut clock)).await { return; }
+                        }
+                        TrackEnd::Status(s, ra) => {
+                            self.flush_stream_side(&c, &runs);
+                            if !self.handle_status(&id, s, ra).await { return; }
+                        }
+                        TrackEnd::Send(e) => {
+                            self.flush_stream_side(&c, &runs);
+                            if let Some(r) = refusal(&e, &typed_host) {
+                                self.dispatch(&id, refusal_event(r));
+                                return;
+                            }
+                            if !self.transient(&id, None).await { return; }
+                        }
+                        TrackEnd::Fatal(ev) => {
+                            self.flush_stream_side(&c, &runs);
+                            self.dispatch(&id, ev);
+                            return;
+                        }
                     }
                 }
             }
@@ -816,7 +912,9 @@ impl Downloads {
             r.mux_needed = mux;
             r.mux_progress = None;
             if let Some(s) = r.stream.as_mut() {
-                s.segments_done = s.segments_total;
+                if !spec.live {
+                    s.segments_done = s.segments_total;
+                }
             }
         });
         if self.state_of(&id) == Some(State::Downloading) {
@@ -829,6 +927,139 @@ impl Downloads {
         // Separate parts wait in `verifying` until Kotlin has joined them (`finish_mux`).
         if !mux && self.state_of(&id) == Some(State::Verifying) {
             self.dispatch(&id, Event::HashOk);
+        }
+    }
+
+    /// Polls a live HLS media playlist and appends each unseen media sequence in order.
+    /// The sidecar advances only after the segment bytes have reached the part file and sync_data succeeds.
+    async fn run_live_track(
+        self: &Arc<Self>,
+        c: &StreamCtx<'_>,
+        url: &str,
+        spec: &StreamSpec,
+        runs: &mut Vec<TrackRun>,
+        keys: &mut HashMap<String, [u8; 16]>,
+        clock: &mut StallClock,
+    ) -> TrackEnd {
+        if runs.len() != 1 {
+            return TrackEnd::Fatal(Event::StreamRefused(DlError::StreamUnsupported));
+        }
+        let mut live = match stream::resolve_live_hls(c.ctx, url, spec).await {
+            Ok(v) => v,
+            Err(e) => return live_resolve_end(e, &host_of(url)),
+        };
+        let mut playlist_url = live.playlist_url.clone();
+        let initial_map = live.snapshot.plan.init.clone();
+        let mut tracker = stream::hls::LiveSequenceTracker::from_next_sequence(runs[0].next_sequence);
+
+        // A CMAF init section is written once, before its first media fragment. On resume, done == 1 with
+        // no sequence checkpoint means the init section is the only durable content so far.
+        if runs[0].done == 0 {
+            if let Some(init) = initial_map.as_ref() {
+                let bytes = match fetch_live_segment(c.ctx, init, keys).await {
+                    Ok(v) => v,
+                    Err(e) => return e,
+                };
+                let data = if live.snapshot.plan.fmp4 { &bytes[..] } else { strip_ts_prefix(&bytes) };
+                let pos = runs[0].bytes;
+                if let Err(e) = tokio::task::block_in_place(|| write_all_at(&runs[0].file, data, pos)) {
+                    return TrackEnd::Fatal(io_event(&e, self.update(c.id, |_, l| l.attempts).unwrap_or(0)));
+                }
+                runs[0].bytes = pos.saturating_add(data.len() as u64);
+                runs[0].last_len = data.len() as u64;
+                runs[0].done = 1;
+                if tokio::task::block_in_place(|| runs[0].file.sync_data()).is_err() {
+                    return TrackEnd::Broken;
+                }
+                self.update(c.id, |r, _| {
+                    r.held = runs.iter().map(|x| x.bytes).sum();
+                    if let Some(st) = r.stream.as_mut() { st.segments_done = runs.iter().map(|x| x.done).sum(); }
+                });
+                self.flush_stream_side(c, runs);
+            }
+        }
+
+        let mut limit = self.update(c.id, |r, _| r.down_limit_bps).unwrap_or(0);
+        loop {
+            if self.state_of(c.id) != Some(State::Downloading) {
+                self.flush_stream_side(c, runs);
+                return TrackEnd::Stopped;
+            }
+            if live.snapshot.plan.init != initial_map {
+                return TrackEnd::Fatal(Event::StreamRefused(DlError::StreamUnsupported));
+            }
+            let accepted = match tracker.accept(&live.snapshot) {
+                Ok(v) => v,
+                Err(e) => return TrackEnd::Fatal(Event::StreamRefused(stream_dl_error(e))),
+            };
+            for (sequence, segment) in accepted {
+                if self.state_of(c.id) != Some(State::Downloading) {
+                    self.flush_stream_side(c, runs);
+                    return TrackEnd::Stopped;
+                }
+                let bytes = match fetch_live_segment(c.ctx, &segment, keys).await {
+                    Ok(v) => v,
+                    Err(e) => return e,
+                };
+                let data = if live.snapshot.plan.fmp4 { &bytes[..] } else { strip_ts_prefix(&bytes) };
+                let len = data.len() as u64;
+                let held = runs.iter().map(|r| r.bytes).sum::<u64>();
+                let free = tokio::task::block_in_place(|| free_space(c.folder));
+                if !fits(None, held.saturating_add(len), free) {
+                    return TrackEnd::Fatal(Event::Enospc);
+                }
+                if let (Some(session), Some(bps)) = (self.session.as_ref(), self.global_down_bps()) {
+                    let step_max = bps.get().min(16 * 1024) as usize;
+                    let waiting_since = Instant::now();
+                    let mut left = data.len();
+                    while left > 0 {
+                        let n = left.min(step_max.max(1));
+                        if let Some(nz) = NonZeroU32::new(n as u32) {
+                            let _ = session.ratelimits.prepare_for_download(nz).await;
+                        }
+                        left -= n;
+                    }
+                    clock.excuse(waiting_since.elapsed(), Instant::now());
+                }
+                let pos = runs[0].bytes;
+                if let Err(e) = tokio::task::block_in_place(|| write_all_at(&runs[0].file, data, pos)) {
+                    return TrackEnd::Fatal(io_event(&e, self.update(c.id, |_, l| l.attempts).unwrap_or(0)));
+                }
+                runs[0].bytes = pos.saturating_add(len);
+                runs[0].last_len = len;
+                runs[0].done = runs[0].done.saturating_add(1);
+                runs[0].next_sequence = sequence.checked_add(1);
+                clock.on_bytes(Instant::now(), len);
+                if tokio::task::block_in_place(|| runs[0].file.sync_data()).is_err() {
+                    return TrackEnd::Broken;
+                }
+                self.update(c.id, |r, _| {
+                    r.held = runs.iter().map(|x| x.bytes).sum();
+                    if let Some(st) = r.stream.as_mut() { st.segments_done = runs.iter().map(|x| x.done).sum(); }
+                });
+                self.flush_stream_side(c, runs);
+            }
+
+            if live.snapshot.end_list {
+                return TrackEnd::Done;
+            }
+            if self.stall_step(c.id, limit, clock) {
+                return TrackEnd::Stalled;
+            }
+            let delay_ms = (live.snapshot.target_duration_sec.unwrap_or(6.0) * 500.0).clamp(1_000.0, 5_000.0) as u64;
+            tokio::time::sleep(Duration::from_millis(delay_ms)).await;
+            if self.state_of(c.id) != Some(State::Downloading) {
+                self.flush_stream_side(c, runs);
+                return TrackEnd::Stopped;
+            }
+            match stream::refresh_live_hls(c.ctx, &playlist_url).await {
+                Ok((next_url, snapshot)) => {
+                    playlist_url = next_url;
+                    live.snapshot = snapshot;
+                }
+                Err(e) => return live_resolve_end(e, &host_of(url)),
+            }
+            limit = self.update(c.id, |r, _| r.down_limit_bps).unwrap_or(limit);
         }
     }
 
