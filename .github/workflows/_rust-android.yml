@@ -62,6 +62,16 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Install JavaScript dependencies
+        run: npm ci --legacy-peer-deps
+      - name: Build filter resources
+        run: |
+          node scripts/build-filter-lists.js
+          node scripts/build-filter-resources.js
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@master
         with:
@@ -71,7 +81,7 @@ jobs:
         run: |
           LOCKED=""
           if git ls-files --error-unmatch Cargo.lock >/dev/null 2>&1; then LOCKED="--locked"; fi
-          cargo test --lib $LOCKED
+          MAGLEV_FILTER_RESOURCES=../../build/filter-resources.json cargo test --lib $LOCKED
 
   build:
     name: Build ${{ matrix.abi }}
