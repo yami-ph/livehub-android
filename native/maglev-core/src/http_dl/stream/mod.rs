@@ -456,6 +456,52 @@ async fn fetch_media(ctx: &fetch::ReqCtx, url: &str) -> Result<MediaPlan, Resolv
     Ok(media_of(hls::parse(&text, &final_url)?)?)
 }
 
+/// A live HLS selection resolved to its media playlist. The playlist URL is kept in memory for polling;
+/// the first snapshot is only a starting point and must not be treated as a complete download.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LiveResolved {
+    pub playlist_url: String,
+    pub snapshot: hls::LiveMediaSnapshot,
+    pub height: Option<u32>,
+    pub bandwidth: u64,
+}
+
+/// Resolves one live HLS media playlist without changing the VOD resolver. Master playlists are reduced to the
+/// selected video rendition; separate audio renditions are refused until the live mux path can coordinate them.
+pub async fn resolve_live_hls(
+    ctx: &fetch::ReqCtx,
+    url: &str,
+    spec: &StreamSpec,
+) -> Result<LiveResolved, ResolveFail> {
+    if spec.kind != StreamKind::Hls {
+        return Err(StreamError::Unsupported.into());
+    }
+    let (text, final_url) = fetch::fetch_text(ctx, url).await?;
+    match hls::parse(&text, &final_url)? {
+        hls::Doc::Media(_) => {
+            if spec.variant_id != plan::SINGLE_VARIANT_ID {
+                return Err(StreamError::Unsupported.into());
+            }
+            let snapshot = hls::parse_live_snapshot(&text, &final_url)?;
+            Ok(LiveResolved { playlist_url: final_url, snapshot, height: None, bandwidth: 0 })
+        }
+        hls::Doc::Master(master) => {
+            let selected = plan::select_hls(&master, spec)?;
+            if selected.audio_uri.is_some() {
+                return Err(StreamError::Unsupported.into());
+            }
+            let (media_text, playlist_url) = fetch::fetch_text(ctx, &selected.video_uri).await?;
+            let snapshot = hls::parse_live_snapshot(&media_text, &playlist_url)?;
+            Ok(LiveResolved {
+                playlist_url,
+                snapshot,
+                height: selected.height,
+                bandwidth: selected.bandwidth,
+            })
+        }
+    }
+}
+
 fn track_of(role: TrackRole, plan: &MediaPlan) -> TrackPlan {
     TrackPlan { role, items: plan.items(), fmp4: plan.fmp4 }
 }
