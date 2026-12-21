@@ -1001,12 +1001,10 @@ impl Downloads {
                 Ok(v) => v,
                 Err(e) => return TrackEnd::Fatal(Event::StreamRefused(stream_dl_error(e))),
             };
-            // An empty or entirely overlapping snapshot still establishes/preserves the next sequence. Persist it
-            // without advancing past any media segment that has not yet been written.
+            // Empty or entirely overlapping snapshots mean no new bytes arrived; the durable checkpoint
+            // remains the last segment already written.
             if accepted.is_empty() {
-                runs[0].next_sequence = tracker.next_sequence();
                 self.update(c.id, |_, live_state| live_state.bps = 0);
-                self.flush_stream_side(c, runs);
             }
             for (sequence, segment) in accepted {
                 if self.state_of(c.id) != Some(State::Downloading) {
