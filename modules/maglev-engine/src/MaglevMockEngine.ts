@@ -1273,6 +1273,9 @@ export class MaglevMockEngine implements MaglevEngineApi {
   public async pauseDownload(id: string): Promise<EngineResult> {
     return this.downloads.pause(id);
   }
+  public async stopLiveRecording(_id: string): Promise<EngineResult> {
+    return fail('UNSUPPORTED', 'Live recording is not available in the simulation.');
+  }
   public async resumeDownload(id: string): Promise<EngineResult> {
     return this.downloads.resume(id);
   }
