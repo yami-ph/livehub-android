@@ -325,6 +325,7 @@ fn parse_media(lines: &[&str], base: &str, allow_live: bool) -> Result<MediaPlan
     let mut key: Option<KeyState> = None;
     let mut map: Option<(String, Option<(u64, u64)>, Option<KeyState>)> = None;
     let mut pending_dur = 0.0_f64;
+    let mut bigo_seed: Option<u32> = None;
     let mut pending_range: Option<(u64, Option<u64>)> = None;
     // The resource and end offset of the previous byte range, for a range with no offset.
     let mut last_range_end: Option<(String, u64)> = None;
@@ -357,6 +358,10 @@ fn parse_media(lines: &[&str], base: &str, allow_live: bool) -> Result<MediaPlan
             };
             map = Some((uri, range, key.clone()));
             map_key_seq = Some(media_seq.checked_add(segments.len() as u64).ok_or(StreamError::Unsupported)?);
+        } else if let Some(rest) = l.strip_prefix("#EXT-X-BIGO-WEB-PROTECTION:") {
+            // Streamlink's BigoHLSSegment decrypts the first 16 bytes of each of the first two TS packets.
+            // The seed applies to subsequent media segments in this playlist.
+            bigo_seed = attr(&parse_attrs(rest), "SEED").and_then(|v| v.parse::<u32>().ok());
         } else if let Some(rest) = l.strip_prefix("#EXTINF:") {
             let d = rest.split(',').next().unwrap_or("").trim();
             pending_dur = d.parse().unwrap_or(0.0);
@@ -417,7 +422,7 @@ fn parse_media(lines: &[&str], base: &str, allow_live: bool) -> Result<MediaPlan
         None => None,
     };
     let fmp4 = init.is_some() || segments.first().map(|s| is_fmp4_name(&s.url)).unwrap_or(false);
-    Ok(MediaPlan { init, segments, duration_sec: duration, fmp4 })
+    Ok(MediaPlan { init, segments, duration_sec: duration, fmp4, bigo_seed })
 }
 
 #[cfg(test)]
