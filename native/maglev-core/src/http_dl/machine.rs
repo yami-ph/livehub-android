@@ -146,6 +146,8 @@ pub enum Event {
     NetErr,
     SlotFree { gov_allows: bool },
     UserPause,
+    /// Pause a live segmented stream without aborting its writer; it flushes the current segment checkpoint first.
+    UserPauseStream,
     /// Stop a live recording and proceed to finalization without aborting its writer task.
     UserStop,
     GovBlock(PauseReason),
@@ -319,6 +321,9 @@ pub fn step(state: State, event: Event) -> (State, Vec<Effect>) {
         (S::Downloading, E::UserPause) => {
             (S::Paused(PauseReason::User), vec![Effect::CancelTasks, Effect::FlushSidecar])
         }
+        // Segmented live streams observe Paused at the next segment boundary, then sync data and persist the
+        // sequence checkpoint before their task exits. Aborting here can leave a stale checkpoint and lose progress.
+        (S::Downloading, E::UserPauseStream) => (S::Paused(PauseReason::User), vec![Effect::Persist]),
         // A live recording's task observes Verifying, flushes its stream checkpoint, and enters finalization.
         // Unlike Pause, this must not abort the task or discard the already written segments.
         (S::Downloading, E::UserStop) => (S::Verifying, vec![Effect::Persist]),
@@ -938,6 +943,19 @@ mod tests {
         assert_eq!(
             step(S::Resolving, E::UserPause),
             (S::Paused(PauseReason::User), vec![F::CancelTasks])
+        );
+    }
+
+    #[test]
+    fn pausing_a_live_segmented_stream_does_not_abort_its_checkpoint_writer() {
+        assert_eq!(
+            step(S::Downloading, E::UserPauseStream),
+            (S::Paused(PauseReason::User), vec![F::Persist])
+        );
+        // Ordinary downloads retain their immediate cancellation behavior.
+        assert_eq!(
+            step(S::Downloading, E::UserPause),
+            (S::Paused(PauseReason::User), vec![F::CancelTasks, F::FlushSidecar])
         );
     }
 
