@@ -581,6 +581,60 @@ async fn the_mark_is_set_only_with_a_page_and_shows_in_the_download_json() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn live_stream_flag_is_exposed_in_download_snapshots() {
+    let (rt, dir) = (rt(), tmp("live-snapshot"));
+    let d = manager(&rt, &dir, &[]);
+    put(&d, "dl_live", State::Paused(PauseReason::User), |r| {
+        r.stream = Some(StreamRec {
+            kind: StreamKind::Hls,
+            variant_id: "best".into(),
+            audio_id: None,
+            segments_done: 4,
+            segments_total: 0,
+            chunks: 3,
+            live: true,
+        });
+    });
+    let snap = d.snapshots();
+    assert_eq!(snap[0]["stream"]["live"], true);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn stop_live_only_moves_an_active_live_recording_into_verifying() {
+    let (rt, dir) = (rt(), tmp("live-stop"));
+    let d = manager(&rt, &dir, &[]);
+    put(&d, "dl_live", State::Downloading, |r| {
+        r.stream = Some(StreamRec {
+            kind: StreamKind::Hls,
+            variant_id: "best".into(),
+            audio_id: None,
+            segments_done: 4,
+            segments_total: 0,
+            chunks: 3,
+            live: true,
+        });
+    });
+    d.stop_live("dl_live").unwrap();
+    assert_eq!(d.state_of("dl_live"), Some(State::Verifying));
+
+    put(&d, "dl_plain", State::Downloading, |r| {
+        r.stream = Some(StreamRec {
+            kind: StreamKind::Hls,
+            variant_id: "vod".into(),
+            audio_id: None,
+            segments_done: 1,
+            segments_total: 10,
+            chunks: 3,
+            live: false,
+        });
+    });
+    assert_eq!(d.stop_live("dl_plain").unwrap_err().code, ErrorCode::InvalidState);
+    assert_eq!(d.state_of("dl_plain"), Some(State::Downloading));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[tokio::test]
 async fn the_origin_mark_survives_the_store_and_shows_in_the_download_json() {
     let rec = DlRecord { id: "dl_a".into(), origin: Some("batch-1:e3".into()), ..DlRecord::default() };
