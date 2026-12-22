@@ -350,6 +350,7 @@ impl Downloads {
             }
             skip_recheck = false;
             let Some((builder, picker, ranged, total, validator, chunked)) = self.build_get(&id, &client, held) else {
+                self.finish_live_stop(&id, &file, live_recording);
                 return;
             };
             let resp = match send_following(&client, builder, &picker).await {
@@ -511,6 +512,7 @@ impl Downloads {
                         Streamed::Broken(pos) => {
                             held = self.resume_point(&id, pos);
                             if !self.after_break(&id, &mut clock).await {
+                                self.finish_live_stop(&id, &file, live_recording);
                                 return;
                             }
                         }
