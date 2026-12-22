@@ -71,7 +71,7 @@ pub struct DownloadOptions {
     pub stream: Option<StreamSpec>,
     /// A live recording carried over a direct HTTP response rather than a segmented playlist.
     pub live_recording: bool,
-    /// Rewrap a direct Streamlink MPEG-TS live recording into MP4 after Pause/Stop finalizes it.
+    /// Rewrap a Streamlink live recording (direct HTTP or segmented HLS) into MP4 after Pause/Stop finalizes it.
     pub remux_live_to_mp4: bool,
     /// Save a video and an audio file from a video site and join them. Not with `stream`.
     pub parts: Option<PartsSpec>,
