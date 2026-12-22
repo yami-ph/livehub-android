@@ -211,11 +211,12 @@ impl Downloads {
             _ => false,
         };
         if can {
-            self.update(id, |r, _| {
+            let live_stream = self.update(id, |r, _| {
                 r.start_paused = false;
                 r.allowed_anyway = false;
-            });
-            self.dispatch(id, Event::UserPause);
+                r.state == State::Downloading && r.stream.as_ref().is_some_and(|stream| stream.live)
+            }).unwrap_or(false);
+            self.dispatch(id, if live_stream { Event::UserPauseStream } else { Event::UserPause });
         }
         Ok(())
     }
