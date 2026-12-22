@@ -146,6 +146,8 @@ pub enum Event {
     NetErr,
     SlotFree { gov_allows: bool },
     UserPause,
+    /// Stop a live recording and proceed to finalization without aborting its writer task.
+    UserStop,
     GovBlock(PauseReason),
     GovClear(PauseReason),
     UserResume,
@@ -317,6 +319,9 @@ pub fn step(state: State, event: Event) -> (State, Vec<Effect>) {
         (S::Downloading, E::UserPause) => {
             (S::Paused(PauseReason::User), vec![Effect::CancelTasks, Effect::FlushSidecar])
         }
+        // A live recording's task observes Verifying, flushes its stream checkpoint, and enters finalization.
+        // Unlike Pause, this must not abort the task or discard the already written segments.
+        (S::Downloading, E::UserStop) => (S::Verifying, vec![Effect::Persist]),
         (S::Downloading, E::GovBlock(r)) => {
             (S::Paused(r), vec![Effect::CancelTasks, Effect::FlushSidecar])
         }
@@ -1015,4 +1020,13 @@ mod tests {
         // A plain Retry still refuses a finished download.
         assert_eq!(step(S::Finished, E::UserRetry), (S::Finished, vec![]));
     }
+
+    #[test]
+    fn user_stop_moves_downloading_to_verifying_without_cancelling_writer() {
+        assert_eq!(
+            step(S::Downloading, E::UserStop),
+            (S::Verifying, vec![F::Persist])
+        );
+    }
+
 }
