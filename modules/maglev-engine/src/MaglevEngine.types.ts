@@ -1729,6 +1729,8 @@ export interface MaglevEngineApi {
   /** Downloads the newest yt-dlp. `failed` is a normal answer (no network), not an error. */
   videoSitesUpdate(): Promise<EngineResult<{ status: 'updated' | 'current' | 'failed'; version: string | null }>>;
   pauseDownload(id: string): Promise<EngineResult>;
+  /** Gracefully stops an active live stream recording and finalizes its saved segments. INVALID_STATE for other downloads. */
+  stopLiveRecording(id: string): Promise<EngineResult>;
   resumeDownload(id: string): Promise<ResumeResult>;
   /** The same for a link download. */
   resumeDownloadAnyway(id: string): Promise<ResumeResult>;
