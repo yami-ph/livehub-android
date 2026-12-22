@@ -676,6 +676,14 @@ f.mp4
     }
 
     #[test]
+    fn live_snapshot_reads_bigo_web_protection_seed() {
+        let text = "#EXTM3U\\n#EXT-X-BIGO-WEB-PROTECTION:SEED=123456789\\n#EXTINF:5,\\nseg.ts\\n";
+        let snapshot = parse_live_snapshot(text, BASE).unwrap();
+        assert_eq!(snapshot.plan.bigo_seed, Some(123456789));
+        assert_eq!(snapshot.plan.segments.len(), 1);
+    }
+
+    #[test]
     fn live_snapshot_resolves_urls_and_preserves_aes_keys() {
         let text = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:41\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n#EXTINF:3,\nseg41.ts\n#EXTINF:3,\nseg42.ts\n";
         let snapshot = parse_live_media(text, BASE).unwrap();
