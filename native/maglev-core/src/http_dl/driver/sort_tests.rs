@@ -114,4 +114,45 @@ async fn sort_by_type_applies_custom_names_defers_probe_and_falls_back() {
     assert!(r4.sort_fallback);
 
     let _ = std::fs::remove_dir_all(&dir);
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn explicit_live_recordings_use_livestream_before_extension_or_preview_category() {
+    let dir = tmp_dir("livestream-category");
+    let dl = Downloads::build(tokio::runtime::Handle::current(), None, &dir, &dir, None, Vec::new());
+
+    let mut cfg = crate::config::SortByTypeConfig::default();
+    cfg.enabled = true;
+    cfg.folders.videos = "Films".into();
+    cfg.folders.livestream = "Live Captures".into();
+    dl.set_sort_config(cfg);
+
+    // Even a .ts file and an Add-screen "videos" hint must route an explicit Streamlink live record
+    // into Livestream. The platform/username path is persisted as nested subfolders.
+    let live = dl
+        .add(
+            "http://127.0.0.1:9/live",
+            r#"{"paused":true,"name":"clip.ts","sort":true,"category":"videos","live_recording":true,"subfolder":"TikTok/creator"}"#,
+        )
+        .unwrap();
+    dl.finalize_pending_sort(&live.id, "clip.ts", None).unwrap();
+    let live_rec = dl.inner.lock().records.get(&live.id).cloned().unwrap();
+    assert!(live_rec.live_recording);
+    assert_eq!(PathBuf::from(&live_rec.folder), dir.join("Live Captures/TikTok/creator"));
+    assert_eq!(live_rec.sorted_into.as_deref(), Some("Live Captures/TikTok/creator"));
+
+    // A normal posted video with a similar extension is still a Videos download.
+    let vod = dl
+        .add(
+            "http://127.0.0.1:9/vod",
+            r#"{"paused":true,"name":"clip.ts","sort":true}"#,
+        )
+        .unwrap();
+    dl.finalize_pending_sort(&vod.id, "clip.ts", None).unwrap();
+    let vod_rec = dl.inner.lock().records.get(&vod.id).cloned().unwrap();
+    assert!(!vod_rec.live_recording);
+    assert_eq!(PathBuf::from(&vod_rec.folder), dir.join("Films"));
+    assert_eq!(vod_rec.sorted_into.as_deref(), Some("Films"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
 }
