@@ -1876,7 +1876,7 @@ object EngineHost {
         if (!NativeCore.loaded) return null
         val sort = call { NativeCore.nativeGetEffectiveConfig() }["sort_by_type"] as? Map<*, *> ?: return null
         if (sort["enabled"] != true) return null
-        val defaults = mapOf("videos" to "Videos", "music" to "Music", "documents" to "Documents", "archives" to "Archives", "apps" to "Apps", "images" to "Images", "other" to "Other")
+        val defaults = mapOf("videos" to "Videos", "music" to "Music", "documents" to "Documents", "archives" to "Archives", "apps" to "Apps", "images" to "Images", "other" to "Other", "livestream" to "Livestream")
         val fallback = defaults[id] ?: return null
         return ((sort["folders"] as? Map<*, *>)?.get(id) as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: fallback
     }
@@ -3537,6 +3537,7 @@ object EngineHost {
             "apps" to "Apps",
             "images" to "Images",
             "other" to "Other",
+            "livestream" to "Livestream",
         )
         val configured = if (NativeCore.loaded) {
             val eff = call { NativeCore.nativeGetEffectiveConfig() }
