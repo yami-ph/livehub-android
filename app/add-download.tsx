@@ -624,7 +624,7 @@ export default function AddDownloadScreen() {
           ...statsOption({ via: 'video', format: videoFormat(null) }),
           ...(resolved.headers && Object.keys(resolved.headers).length ? { headers: resolved.headers } : {}),
           liveRecording: true,
-          remuxLiveToMp4: resolved.streamKind !== 'hls',
+          remuxLiveToMp4: true,
           ...(streamlinkLiveSubfolder(urlRef.current) ? { subfolder: streamlinkLiveSubfolder(urlRef.current)! } : {}),
           ...(resolved.streamKind === 'hls' ? { stream: { kind: 'hls', variantId: 'best', live: true } } : {}),
           name: streamlinkRecordingFileName(renamed ? splitName(renamed).base : baseName.trim()),
