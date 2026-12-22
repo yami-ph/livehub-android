@@ -13,6 +13,7 @@ import androidx.media3.common.util.MediaFormatUtil
 import androidx.media3.container.Mp4OrientationData
 import androidx.media3.datasource.FileDataSource
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.inspector.MediaExtractorCompat
 import androidx.media3.muxer.BufferInfo
@@ -518,9 +519,14 @@ object StreamMuxer {
      * MPEG-TS parts: count a key frame that isn't an IDR picture (a stream that opens on a recovery point), or Media3's
      * muxer drops the video until a flagged key frame and a stream that never has one loses all of it.
      */
-    private fun extractors() = DefaultExtractorsFactory().setTsExtractorFlags(
-        DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS,
-    )
+    private fun extractors(): ExtractorsFactory {
+        val defaults = DefaultExtractorsFactory().setTsExtractorFlags(
+            DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS,
+        )
+        // Prefer the compatibility reader only when it sniffs legacy FLV/HEVC (codec ID 12).
+        // Every other input continues through Media3's normal extractor list.
+        return ExtractorsFactory { arrayOf(FlvHevcExtractor(), *defaults.createExtractors()) }
+    }
 
     /** One downloaded part, open for reading. The descriptor must outlive the extractor, which reads through it. */
     private class Part(file: File) : AutoCloseable {
