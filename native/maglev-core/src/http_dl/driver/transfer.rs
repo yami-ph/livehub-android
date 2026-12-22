@@ -243,6 +243,7 @@ impl Downloads {
         // that is refused is read again; once bytes have moved on the new address, a later refusal reads it again too
         // (a long download outlives several signatures). A refusal straight after a read is judged as on any link.
         let share = share_link::is_share_link(&self.update(&id, |r, _| r.url.clone()).unwrap_or_default());
+        let live_recording = self.update(&id, |r, _| r.live_recording).unwrap_or(false);
         // The share link was just read again and no byte has moved since.
         let mut read_again = false;
         // Reads of the share link that a refused part asked for in this transfer. A host that refuses one part for
@@ -416,7 +417,15 @@ impl Downloads {
                 self.wait_after_page(&id, whole_unproven);
                 return;
             }
-            let reply = if bare_changed {
+            let reply = if live_recording
+                && status == 200
+                && !crate::http_dl::rules::is_page(headers.content_type.as_deref())
+                && !crate::http_dl::rules::not_a_file(headers.content_type.as_deref())
+            {
+                // Streamlink's direct HTTP endpoint is a live byte stream, not a stable file. A fresh GET starts at
+                // the current live position; keep the local offset and append its bytes after the paused recording.
+                Reply::Body { offset: held, total: None }
+            } else if bare_changed {
                 Reply::Event(Event::ValidatorChanged)
             } else {
                 judge_get(status, &headers, held, total, validator.as_deref(), judged_ranged)
@@ -431,7 +440,7 @@ impl Downloads {
                             rec.size = learned;
                         }
                     });
-                    let size = learned.or(total);
+                    let size = if live_recording { None } else { learned.or(total) };
                     if let Some(sz) = size {
                         // The size is known now: stop before allocating more than the storage can hold.
                         let free = tokio::task::block_in_place(|| free_space(&folder));
@@ -455,7 +464,11 @@ impl Downloads {
                             }
                         }
                     }
-                    let streamed = self.stream_body(&id, resp, &file, offset, size, &mut clock).await;
+                    let streamed = if live_recording {
+                        self.stream_body_with_base(&id, resp, &file, offset, None, &mut clock, 0).await
+                    } else {
+                        self.stream_body(&id, resp, &file, offset, size, &mut clock).await
+                    };
                     if let Streamed::Done(pos) | Streamed::Broken(pos) | Streamed::Stalled(pos) = &streamed {
                         if *pos > offset {
                             // Bytes moved on this address: a later refusal is it running out again, worth a read.
@@ -463,7 +476,14 @@ impl Downloads {
                         }
                     }
                     match streamed {
-                        Streamed::Stopped => return,
+                        Streamed::Stopped => {
+                            // Stop recording transitions to Verifying; after the HTTP body has flushed its last bytes,
+                            // use the normal finalization path. A user pause simply leaves the part file in place.
+                            if self.state_of(&id) == Some(State::Verifying) {
+                                self.finish(&id, &file);
+                            }
+                            return;
+                        },
                         Streamed::Done(pos) => {
                             let complete = size.map(|s| pos >= s).unwrap_or(true);
                             if complete {
@@ -851,6 +871,10 @@ impl Downloads {
                         return Streamed::Stalled(pos);
                     }
                     if self.state_of(id) != Some(State::Downloading) {
+                        let _ = file.sync_data();
+                        self.flush_side(id, &mut side, &side_path, file, pos, resumable);
+                        self.update(id, |rec, _| rec.held = base_held.saturating_add(pos));
+                        self.save();
                         return Streamed::Stopped;
                     }
                     continue;
@@ -929,6 +953,12 @@ impl Downloads {
                     rec.state == State::Downloading
                 });
                 if alive != Some(true) {
+                    // Pause/Stop may arrive between periodic sidecar flushes. Sync the exact written offset before
+                    // saving the record so the next live GET appends instead of truncating or overwriting it.
+                    let _ = file.sync_data();
+                    self.flush_side(id, &mut side, &side_path, file, pos, resumable);
+                    self.update(id, |rec, _| rec.held = base_held.saturating_add(pos));
+                    self.save();
                     return Streamed::Stopped;
                 }
             }
