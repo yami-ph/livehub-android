@@ -121,7 +121,9 @@ pub(super) fn delete_files(rec: &DlRecord, delete: bool, was_finished: bool) {
         return;
     }
     let folder = PathBuf::from(&rec.folder);
-    if delete {
+    // Ordinary downloads discard resume metadata on removal. A live stream's sidecar is
+    // the checkpoint needed to resume a kept `.part` file safely.
+    if delete || rec.stream.is_none() {
         let _ = std::fs::remove_file(sidecar_path(&folder, &rec.name));
     }
     if delete && !was_finished {
