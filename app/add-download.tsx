@@ -531,11 +531,13 @@ export default function AddDownloadScreen() {
     sortEnabled,
     customFolderLabel: folderLabel,
     isStagingRoot: settings.downloadFolder?.mode === 'staging',
-    previewFolder,
+    previewFolder: streamlinkLive ? sortFolders.livestream : previewFolder,
     storageStatus,
     rootDisplay: settings.downloadFolder?.displayName ?? storageStatus?.path ?? defaultStoragePath,
   });
-  const previewCategoryId = !folderPath && sortEnabled ? categoryIdForFolder(sortFolders, previewFolder) : null;
+  const previewCategoryId = !folderPath && sortEnabled
+    ? categoryIdForFolder(sortFolders, streamlinkLive ? sortFolders.livestream : previewFolder)
+    : null;
   const explicitCategoryId = previewCategoryId && previewCategoryId !== 'other' ? previewCategoryId : null;
 
   const onChangeText = (next: string) => {
