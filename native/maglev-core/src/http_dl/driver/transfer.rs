@@ -696,6 +696,13 @@ impl Downloads {
     fn prepare_part(self: &Arc<Self>, id: &str) -> Result<(File, u64), Event> {
         let (folder, name, total, validator, resumable, live_recording, url) = self
             .update(id, |r, _| {
+                // A direct live response has no stable total or validator. Its continuation is a fresh GET appended
+                // to the existing part file, never a file-style range resume.
+                if r.live_recording {
+                    r.size = None;
+                    r.validator = None;
+                    r.resumable = false;
+                }
                 (PathBuf::from(&r.folder), r.name.clone(), r.size, r.validator.clone(), r.resumable, r.live_recording, sidecar_url(r))
             })
             .ok_or(Event::Transient { attempts: MAX_ATTEMPTS })?;
