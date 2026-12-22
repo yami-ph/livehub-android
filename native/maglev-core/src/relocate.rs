@@ -192,15 +192,20 @@ pub fn resolve_type_subfolder_in(
     type_folder: &str,
     inner: Option<&str>,
 ) -> std::io::Result<(PathBuf, Option<String>, bool)> {
-    let inner = inner.map(crate::config::clean_folder_name).filter(|s| !s.is_empty());
+    let inner = inner.map(crate::config::clean_subfolder_path).filter(|s| !s.is_empty());
     let Some(inner) = inner else {
         return resolve_type_subfolder(base, type_folder);
     };
     let outer = crate::config::clean_folder_name(type_folder);
     if outer.is_empty() {
-        return resolve_type_subfolder(base, &inner);
+        let candidate = base.join(PathBuf::from(&inner));
+        return match probe_writable(&candidate) {
+            Ok(()) => Ok((candidate, Some(inner), false)),
+            Err(e) if matches!(e.raw_os_error(), Some(28) | Some(122)) => Err(e),
+            Err(_) => Ok((base.to_path_buf(), Some(inner), true)),
+        };
     }
-    let candidate = base.join(&outer).join(&inner);
+    let candidate = base.join(&outer).join(PathBuf::from(&inner));
     let rel = format!("{outer}/{inner}");
     match probe_writable(&candidate) {
         Ok(()) => Ok((candidate, Some(rel), false)),
@@ -582,6 +587,10 @@ mod tests {
         assert_eq!(ok_into.as_deref(), Some("Videos"));
         assert!(!ok_fb);
         assert!(ok_dir.is_dir());
+        let (nested, nested_into, nested_fb) = resolve_type_subfolder_in(&dir, "Livestream", Some("TikTok/creator")).unwrap();
+        assert_eq!(nested, dir.join("Livestream/TikTok/creator"));
+        assert_eq!(nested_into.as_deref(), Some("Livestream/TikTok/creator"));
+        assert!(!nested_fb);
 
         // Concurrent probes of the same folder must never collide or false-fail.
         let handles: Vec<_> = (0..12)

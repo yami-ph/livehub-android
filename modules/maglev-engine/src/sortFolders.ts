@@ -11,6 +11,7 @@ export const SORT_CATEGORY_IDS = [
   'apps',
   'images',
   'other',
+  'livestream',
 ] as const;
 
 export type SortCategoryId = (typeof SORT_CATEGORY_IDS)[number];
@@ -30,6 +31,7 @@ export const DEFAULT_SORT_FOLDERS: SortByTypeFolders = {
   apps: 'Apps',
   images: 'Images',
   other: 'Other',
+  livestream: 'Livestream',
 };
 
 /**

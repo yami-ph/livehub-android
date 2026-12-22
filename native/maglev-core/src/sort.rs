@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::SortByTypeFolders;
 
-/// The seven fixed type categories. Users can rename the folders later, but the set of
+/// The eight fixed type categories. Users can rename the folders later, but the set of
 /// categories and their default folder names are fixed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -19,6 +19,7 @@ pub enum Category {
     Apps,
     Images,
     Other,
+    Livestream,
 }
 
 impl Category {
@@ -31,6 +32,7 @@ impl Category {
             Category::Apps => "apps",
             Category::Images => "images",
             Category::Other => "other",
+            Category::Livestream => "livestream",
         }
     }
 
@@ -43,6 +45,7 @@ impl Category {
             "apps" => Some(Category::Apps),
             "images" => Some(Category::Images),
             "other" => Some(Category::Other),
+            "livestream" => Some(Category::Livestream),
             _ => None,
         }
     }
@@ -56,6 +59,7 @@ impl Category {
             Category::Apps => "Apps",
             Category::Images => "Images",
             Category::Other => "Other",
+            Category::Livestream => "Livestream",
         }
     }
 }

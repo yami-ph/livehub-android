@@ -37,12 +37,12 @@ impl Downloads {
         let should_sort = opts.sort.unwrap_or_else(|| self.sort_config.lock().enabled);
         // A playlist or album's own folder. A sorted download puts it inside the type folder once that is known (after the
         // probe); an unsorted one has it now, below the download folder.
-        let subfolder = opts.subfolder.as_deref().map(crate::config::clean_folder_name).filter(|s| !s.is_empty());
+        let subfolder = opts.subfolder.as_deref().map(crate::config::clean_subfolder_path).filter(|s| !s.is_empty());
         let (folder, stored_base, sort_pending, sort_category, sorted_into, sort_fallback) = if should_sort {
             (base_folder.clone(), Some(base_folder.clone()), true, opts.category.clone(), None, false)
         } else if let Some(sub) = subfolder.as_deref() {
             // A folder that can't be made (or a full disk, which the first write reports again) leaves the file in the download folder.
-            match crate::relocate::resolve_type_subfolder(Path::new(&base_folder), sub) {
+            match crate::relocate::resolve_type_subfolder_in(Path::new(&base_folder), "", Some(sub)) {
                 Ok((dir, into, fell_back)) => (dir.to_string_lossy().into_owned(), None, false, None, into, fell_back),
                 Err(_) => (base_folder.clone(), None, false, None, None, false),
             }

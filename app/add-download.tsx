@@ -65,6 +65,26 @@ const PAGE_READ_KEEPS: ReadonlySet<string> = new Set(['SITE_NEEDS_LOGIN', 'SITE_
 const INVALID_TEXT = "That isn't a link. Use a link that starts with http or https.";
 
 /** A supported BIGO/TikTok live room is recorded through Streamlink, not the VOD page reader. */
+function streamlinkLiveSubfolder(raw: string): string | null {
+  try {
+    const url = new URL(raw);
+    const host = url.hostname.toLowerCase().replace(/^www\./, '');
+    if (host === 'tiktok.com' || host.endsWith('.tiktok.com')) {
+      const match = url.pathname.match(/^\/@([^/]+)\/live(?:\/|$)/i);
+      if (!match) return null;
+      const username = sanitizeFileName(decodeURIComponent(match[1]));
+      return username ? `TikTok/${username}` : null;
+    }
+    if (host === 'bigo.tv' || host.endsWith('.bigo.tv')) {
+      const match = url.pathname.match(/^\/(\d+)(?:\/|$)/);
+      return match ? `BIGO/${match[1]}` : null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 function streamlinkLiveFileName(raw: string): string | null {
   try {
     const url = new URL(raw);
@@ -594,6 +614,7 @@ export default function AddDownloadScreen() {
           ...statsOption({ via: 'video', format: videoFormat(null) }),
           ...(resolved.headers && Object.keys(resolved.headers).length ? { headers: resolved.headers } : {}),
           liveRecording: true,
+          ...(streamlinkLiveSubfolder(urlRef.current) ? { subfolder: streamlinkLiveSubfolder(urlRef.current)! } : {}),
           ...(resolved.streamKind === 'hls' ? { stream: { kind: 'hls', variantId: 'best', live: true } } : {}),
           name: renamed ?? `${sanitizeFileName(baseName.trim()) || 'Live'}.ts`,
           ...(folderPath ? { folder: folderPath } : {}),

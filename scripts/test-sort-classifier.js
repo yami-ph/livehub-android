@@ -118,6 +118,9 @@ async function main() {
   check('a new install starts with Sort by type on', DEFAULT_SETTINGS.storage.sortByType.enabled === true);
   check('settings saved by 1.2 load it off', migrateSettings({ version: 1, settings: { storage: {} } }).storage.sortByType.enabled === false);
   check('a saved choice of on stays on', migrateSettings({ settings: { storage: { sortByType: { enabled: true } } } }).storage.sortByType.enabled === true);
+  const { SORT_CATEGORY_IDS } = await import('../modules/maglev-engine/src/sortFolders.ts');
+  check('Livestream is a configurable eighth category', DEFAULT_SETTINGS.storage.sortByType.folders.livestream === 'Livestream' && SORT_CATEGORY_IDS.includes('livestream'));
+  check('native category is explicit, not inferred from extensions', sortRs.includes('Livestream') && sortRs.includes('"livestream"'));
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

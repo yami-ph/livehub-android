@@ -1174,8 +1174,10 @@ export interface DownloadOptions {
   stats?: StatsTag;
   /** Save an HLS or DASH stream. The link is the playlist. */
   stream?: StreamSelection;
-  /** Marks a direct HTTP response as a live recording, so Stop and append-on-resume use the live lifecycle. */
+  /** Marks a direct HTTP response as a live recording, so Pause/Stop and append-on-resume use the live lifecycle. */
   liveRecording?: boolean;
+  /** Relative platform/username folder for a Streamlink livestream, e.g. `TikTok/username`. */
+  subfolder?: string;
   /**
    * A video file and an audio file from a video site, joined at the end. The link passed to
    * `addDownload` is the video file's. `size` is set only when the site states it exactly. Not with `stream`.

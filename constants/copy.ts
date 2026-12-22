@@ -942,6 +942,7 @@ export const sortByTypeCopy = {
     apps: 'APK files',
     images: 'Photos and pictures',
     other: 'Anything else',
+    livestream: 'BIGO LIVE, TikTok LIVE and other Streamlink recordings',
   },
   examples: {
     videos: 'Goes here: mp4, mkv, avi, mov and more.',
@@ -951,6 +952,7 @@ export const sortByTypeCopy = {
     apps: 'Goes here: apk, xapk, apks, aab and more.',
     images: 'Goes here: jpg, png, webp, heic and more.',
     other: 'Goes here: bin, cue and anything else.',
+    livestream: 'Streamlink live recordings, grouped by platform and username.',
   },
   unwritableBanner: {
     title: (folderName: string) => `${folderName} folder can't be used`,
