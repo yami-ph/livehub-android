@@ -1016,6 +1016,9 @@ export class MaglevEngineBridge implements MaglevEngineApi {
   public pauseDownload(id: string): Promise<EngineResult> {
     return this.route('pauseDownload', id);
   }
+  public stopLiveRecording(id: string): Promise<EngineResult> {
+    return this.route('stopLiveRecording', id);
+  }
   public resumeDownload(id: string): Promise<ResumeResult> {
     return this.route('resumeDownload', id);
   }
