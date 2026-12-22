@@ -593,6 +593,7 @@ export default function AddDownloadScreen() {
         res = await startDownload(resolved.streamUrl, {
           ...statsOption({ via: 'video', format: videoFormat(null) }),
           ...(resolved.headers && Object.keys(resolved.headers).length ? { headers: resolved.headers } : {}),
+          liveRecording: true,
           ...(resolved.streamKind === 'hls' ? { stream: { kind: 'hls', variantId: 'best', live: true } } : {}),
           name: renamed ?? `${sanitizeFileName(baseName.trim()) || 'Live'}.ts`,
           ...(folderPath ? { folder: folderPath } : {}),
