@@ -222,6 +222,9 @@ impl Downloads {
 
     /// Gracefully stop an active live stream and let its writer task finalize the saved segments.
     pub fn stop_live(self: &Arc<Self>, id: &str) -> Result<(), EngineError> {
+        if self.state_of(id).is_none() {
+            return Err(EngineError::not_found());
+        }
         let changed = self.dispatch_if(id, None, None, |rec, _| {
             if rec.state == State::Downloading && rec.stream.as_ref().is_some_and(|stream| stream.live) {
                 Some(Event::UserStop)
