@@ -1751,7 +1751,20 @@ fn removing_a_download_while_keeping_its_file_keeps_the_sidecar() {
     let side_path = sidecar_path(&dir, name);
     let side = crate::http_dl::sidecar::Sidecar::new("https://cdn.test/live.m3u8", name, None, None);
     side.save(&side_path).unwrap();
-    let rec = DlRecord { name: name.to_string(), folder: dir.to_string_lossy().into_owned(), ..DlRecord::default() };
+    let rec = DlRecord {
+        name: name.to_string(),
+        folder: dir.to_string_lossy().into_owned(),
+        stream: Some(StreamRec {
+            kind: StreamKind::Hls,
+            variant_id: "best".to_string(),
+            audio_id: None,
+            segments_done: 1,
+            segments_total: 0,
+            chunks: 1,
+            live: true,
+        }),
+        ..DlRecord::default()
+    };
 
     delete_files(&rec, false, false);
 
