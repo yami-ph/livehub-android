@@ -126,6 +126,7 @@ impl Downloads {
                 sound: opts.sound,
                 stats: opts.stats.clone().and_then(StatsTag::cleaned),
                 extract_audio: opts.extract_audio,
+                live_recording: opts.live_recording || opts.stream.as_ref().is_some_and(|stream| stream.live),
                 secret_link: opts.secret_link,
                 debrid_job_id: opts.debrid_job_id.clone(),
                 file_key: opts.file_key.clone(),
@@ -227,7 +228,7 @@ impl Downloads {
             return Err(EngineError::not_found());
         }
         let changed = self.dispatch_if(id, None, None, |rec, _| {
-            if rec.state == State::Downloading && rec.stream.as_ref().is_some_and(|stream| stream.live) {
+            if rec.state == State::Downloading && (rec.live_recording || rec.stream.as_ref().is_some_and(|stream| stream.live)) {
                 Some(Event::UserStop)
             } else {
                 None
@@ -799,6 +800,7 @@ impl Downloads {
                     "from_read": r.from_read,
                     "origin": r.origin,
                     "sound": r.sound,
+                    "live_recording": r.live_recording || r.stream.as_ref().is_some_and(|stream| stream.live),
                     "stats": r.stats,
                     "size": r.size,
                     "downloaded": r.held,
