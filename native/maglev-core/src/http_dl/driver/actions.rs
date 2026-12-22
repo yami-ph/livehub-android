@@ -127,9 +127,8 @@ impl Downloads {
                 stats: opts.stats.clone().and_then(StatsTag::cleaned),
                 extract_audio: opts.extract_audio,
                 live_recording: opts.live_recording || opts.stream.as_ref().is_some_and(|stream| stream.live),
-                // Streamlink HTTP live responses are written as one TS part; queue the same verified Android remux
-                // used by single-track HLS once the live writer is stopped. Segmented HLS decides this from its probe.
-                remux_to_mp4: opts.remux_live_to_mp4 && opts.live_recording && opts.stream.is_none(),
+                // Streamlink live recordings (direct HTTP and segmented HLS) use the verified Android remux after stop.
+                remux_to_mp4: opts.remux_live_to_mp4 && (opts.live_recording || opts.stream.as_ref().is_some_and(|stream| stream.live)),
                 secret_link: opts.secret_link,
                 debrid_job_id: opts.debrid_job_id.clone(),
                 file_key: opts.file_key.clone(),
