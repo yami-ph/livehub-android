@@ -841,6 +841,19 @@ pub extern "system" fn Java_com_maglev_engine_NativeCore_nativePauseDownload(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_maglev_engine_NativeCore_nativeStopLiveRecording(
+    mut env: JNIEnv,
+    _class: JClass,
+    id: JString,
+) -> jstring {
+    let out = match read_str(&mut env, &id) {
+        Some(id) => guarded(|| with_engine(|e| result_envelope(e.stop_live_recording(&id)))),
+        None => bad_argument(),
+    };
+    reply(&mut env, &out)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_maglev_engine_NativeCore_nativeResumeDownload(
     mut env: JNIEnv,
     _class: JClass,
