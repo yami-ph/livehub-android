@@ -366,6 +366,9 @@ class MaglevEngineModule : Module() {
         AsyncFunction("pauseDownload") { id: String, promise: Promise ->
             engine(promise) { EngineHost.pauseDownload(id) }
         }
+        AsyncFunction("stopLiveRecording") { id: String, promise: Promise ->
+            engine(promise) { EngineHost.stopLiveRecording(id) }
+        }
         AsyncFunction("resumeDownload") { id: String, promise: Promise ->
             engine(promise) { EngineHost.resumeDownload(id) }
         }
