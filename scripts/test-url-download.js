@@ -61,8 +61,8 @@ async function main() {
 
   console.log('actions');
   check('downloading pauses', copy.downloadAction(d({}))?.kind === 'pause');
-  check('live stream offers Stop recording instead of Pause', copy.downloadAction(d({ stream: { kind: 'hls', segmentsDone: 3, segmentsTotal: 0, live: true } }))?.kind === 'stopRecording' && copy.downloadAction(d({ stream: { kind: 'hls', segmentsDone: 3, segmentsTotal: 0, live: true } }))?.label === 'Stop recording');
-  check('direct HTTP live recording also offers Stop recording', copy.downloadAction(d({ liveRecording: true }))?.kind === 'stopRecording');
+  check('live stream offers Pause first and Stop recording separately', copy.downloadAction(d({ stream: { kind: 'hls', segmentsDone: 3, segmentsTotal: 0, live: true } }))?.kind === 'pause' && copy.downloadActions(d({ stream: { kind: 'hls', segmentsDone: 3, segmentsTotal: 0, live: true } })).map((a) => a.kind).join(',') === 'pause,stopRecording');
+  check('direct HTTP live recording also offers Pause and Stop separately', copy.downloadActions(d({ liveRecording: true })).map((a) => a.kind).join(',') === 'pause,stopRecording');
   check('ordinary stream keeps Pause', copy.downloadAction(d({ stream: { kind: 'hls', segmentsDone: 3, segmentsTotal: 10, live: false } }))?.kind === 'pause');
   check('queued pauses', copy.downloadAction(d({ state: 'queued' }))?.kind === 'pause');
   check('user pause resumes', copy.downloadAction(d({ state: 'paused', pausedBy: 'user' }))?.kind === 'resume');
