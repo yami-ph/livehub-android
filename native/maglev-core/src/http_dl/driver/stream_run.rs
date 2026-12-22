@@ -824,7 +824,12 @@ impl Downloads {
             loop {
                 match self.run_live_track(&c, &url, &spec, &mut runs, &mut keys, &mut clock).await {
                     TrackEnd::Done => break,
-                    TrackEnd::Stopped => return,
+                    TrackEnd::Stopped => {
+                        // UserStop transitions only live recordings to Verifying. Pause/remove and every
+                        // other stop still leave immediately; a user stop falls through to normal mux/finalization.
+                        if self.state_of(&id) == Some(State::Verifying) { break; }
+                        return;
+                    },
                     TrackEnd::Broken => {
                         self.flush_stream_side(&c, &runs);
                         if !self.after_break(&id, &mut clock).await { return; }
