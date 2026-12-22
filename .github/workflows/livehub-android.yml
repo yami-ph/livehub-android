@@ -161,6 +161,10 @@ jobs:
           done
       - name: Install JavaScript dependencies
         run: npm ci --legacy-peer-deps
+      - name: Test livestream actions and storage routing
+        run: |
+          node scripts/test-url-download.js
+          node scripts/test-sort-classifier.js
       - name: Verify standalone bundle configuration
         run: node scripts/test-standalone-bundle.js
       - name: Build filter resources
