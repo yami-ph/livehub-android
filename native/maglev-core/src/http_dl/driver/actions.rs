@@ -220,6 +220,21 @@ impl Downloads {
         Ok(())
     }
 
+    /// Gracefully stop an active live stream and let its writer task finalize the saved segments.
+    pub fn stop_live(self: &Arc<Self>, id: &str) -> Result<(), EngineError> {
+        let changed = self.dispatch_if(id, None, None, |rec, _| {
+            if rec.state == State::Downloading && rec.stream.as_ref().is_some_and(|stream| stream.live) {
+                Some(Event::UserStop)
+            } else {
+                None
+            }
+        });
+        if changed.is_none() {
+            return Err(EngineError::new(ErrorCode::InvalidState, "Only an active live recording can be stopped"));
+        }
+        Ok(())
+    }
+
     /// "Resume anyway": exempt the download from the rule tags, then resume it.
     /// `held` when the resume admission held it as Storage full for room.
     pub fn resume_anyway(self: &Arc<Self>, id: &str) -> Result<Admitted, EngineError> {
