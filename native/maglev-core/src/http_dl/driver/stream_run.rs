@@ -126,13 +126,42 @@ fn live_resolve_end(e: ResolveFail, typed_host: &str) -> TrackEnd {
 }
 
 /// Fetches one live segment or init section and decrypts AES-128 in memory, using the same key cache as VOD HLS.
+/// Reverses BIGO's proprietary XOR mask on the first 16 bytes of each of the first two TS packets.
+fn decrypt_bigo_packets(bytes: &mut [u8], seed: u32) {
+    for packet in 0..2usize {
+        let imul = ((packet as u32) + 1).wrapping_mul(2_654_435_769);
+        let mut r = seed ^ imul;
+        if r == 0 {
+            r = 1_831_565_813;
+        }
+        let packet_offset = packet * 188;
+        for offset in 0..16usize {
+            r ^= r.wrapping_shl(13);
+            r ^= r >> 17;
+            r ^= r.wrapping_shl(5);
+            let mut mask = (r & 0xff) as u8;
+            if mask == 0 {
+                mask = 165;
+            }
+            if let Some(byte) = bytes.get_mut(packet_offset + offset) {
+                *byte ^= mask;
+            }
+        }
+    }
+}
+
+/// Fetches one live segment, reverses BIGO's packet mask, then decrypts HLS AES-128 when present.
 async fn fetch_live_segment(
     ctx: &ReqCtx,
     segment: &stream::Segment,
+    bigo_seed: Option<u32>,
     keys: &mut HashMap<String, [u8; 16]>,
 ) -> Result<Vec<u8>, TrackEnd> {
-    let bytes = fetch::fetch_vec(ctx, &segment.url, segment.range, MAX_SEGMENT_BYTES)
+    let mut bytes = fetch::fetch_vec(ctx, &segment.url, segment.range, MAX_SEGMENT_BYTES)
         .await.map_err(end_of_fail)?;
+    if let Some(seed) = bigo_seed {
+        decrypt_bigo_packets(&mut bytes, seed);
+    }
     match &segment.key {
         None => Ok(bytes),
         Some(k) => {
@@ -962,7 +991,7 @@ impl Downloads {
         // no sequence checkpoint means the init section is the only durable content so far.
         if runs[0].done == 0 {
             if let Some(init) = initial_map.as_ref() {
-                let bytes = match fetch_live_segment(c.ctx, init, keys).await {
+                let bytes = match fetch_live_segment(c.ctx, init, None, keys).await {
                     Ok(v) => v,
                     Err(e) => return e,
                 };
@@ -1019,7 +1048,7 @@ impl Downloads {
                     self.flush_stream_side(c, runs);
                     return TrackEnd::Stopped;
                 }
-                let bytes = match fetch_live_segment(c.ctx, &segment, keys).await {
+                let bytes = match fetch_live_segment(c.ctx, &segment, live.snapshot.plan.bigo_seed, keys).await {
                     Ok(v) => v,
                     Err(e) => return e,
                 };
