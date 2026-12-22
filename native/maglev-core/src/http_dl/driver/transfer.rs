@@ -659,7 +659,9 @@ impl Downloads {
     /// Where to ask the server to continue after a broken connection.
     fn resume_point(&self, id: &str, pos: u64) -> u64 {
         self.update(id, |rec, _| {
-            let at = if can_resume(rec.resumable, rec.validator.as_deref(), rec.size) { pos } else { 0 };
+            // A live HTTP response has no stable byte-range representation. Reconnect with a fresh GET and append
+            // after the bytes already recorded instead of treating it as a file that must restart at zero.
+            let at = if rec.live_recording || can_resume(rec.resumable, rec.validator.as_deref(), rec.size) { pos } else { 0 };
             rec.held = at;
             at
         })
@@ -669,9 +671,9 @@ impl Downloads {
     /// Creates the folder, decides whether the part file can be continued and opens it.
     /// `Err` carries the event to feed the machine.
     fn prepare_part(self: &Arc<Self>, id: &str) -> Result<(File, u64), Event> {
-        let (folder, name, total, validator, resumable, url) = self
+        let (folder, name, total, validator, resumable, live_recording, url) = self
             .update(id, |r, _| {
-                (PathBuf::from(&r.folder), r.name.clone(), r.size, r.validator.clone(), r.resumable, sidecar_url(r))
+                (PathBuf::from(&r.folder), r.name.clone(), r.size, r.validator.clone(), r.resumable, r.live_recording, sidecar_url(r))
             })
             .ok_or(Event::Transient { attempts: MAX_ATTEMPTS })?;
         std::fs::create_dir_all(&folder).map_err(|e| io_event(&e, 0))?;
@@ -685,8 +687,8 @@ impl Downloads {
             && part_len >= side_held
             && side.as_ref().map(|s| s.validator == validator && s.total == total).unwrap_or(false);
         let had_data = part_len > 0 || side_held > 0;
-        let held = if usable { side_held } else { 0 };
-        if !usable && had_data && !resumable {
+        let held = if live_recording { part_len } else if usable { side_held } else { 0 };
+        if !live_recording && !usable && had_data && !resumable {
             self.update(id, |r, _| r.notice = Some(NO_RESUME_NOTICE.to_string()));
         }
         let file = OpenOptions::new()
@@ -696,7 +698,7 @@ impl Downloads {
             .truncate(false)
             .open(&part)
             .map_err(|e| io_event(&e, 0))?;
-        if held == 0 {
+        if held == 0 && !live_recording {
             file.set_len(0).map_err(|e| io_event(&e, 0))?;
             if let Some(t) = total {
                 // Never allocate more than the storage can hold, with the reserve left over.
@@ -706,7 +708,7 @@ impl Downloads {
                 file.set_len(t).map_err(|e| io_event(&e, 0))?;
             }
         }
-        if can_resume(resumable, validator.as_deref(), total) {
+        if !live_recording && can_resume(resumable, validator.as_deref(), total) {
             let mut sc = Sidecar::new(&url, &name, total, validator);
             sc.set_single_pos(held);
             // Skipped when the download was removed meanwhile (see `flush_side`).
@@ -737,6 +739,7 @@ impl Downloads {
             let mut ranged = false;
             let mut chunked = false;
             let validator = rec.validator.as_deref().and_then(|v| HeaderValue::from_str(v).ok());
+            if !rec.live_recording {
             match (chunk_span(rec.url.as_str()), rec.size) {
                 // Always a bounded range, even from byte 0, so the server never sees one long request.
                 (Some(span), Some(total)) if held < total => {
@@ -759,6 +762,7 @@ impl Downloads {
                     }
                 }
                 _ => {}
+            }
             }
             (b, hdrs.picker(url.as_str()), ranged, rec.size, rec.validator.clone(), chunked)
         })
