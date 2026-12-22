@@ -191,7 +191,7 @@ check('direct HTTP live recordings share the native live lifecycle', () => {
   assert(/#\[serde\(default\)\]\s*pub live_recording: bool/.test(driver), 'persisted record marker');
   assert(/"live_recording": r\.live_recording/.test(actions), 'snapshot marker');
   assert(/rec\.live_recording \|\| rec\.stream/.test(actions), 'native Stop accepts both transports');
-  assert(/if rec\.live_recording \{/.test(transfer) && /Reply::Body \{ offset: held, total: None \}/.test(transfer), 'direct HTTP reconnect appends at the held offset');
+  assert(/if !rec\.live_recording \{/.test(transfer) && /Reply::Body \{ offset: held, total: None \}/.test(transfer), 'direct HTTP reconnect appends at the held offset');
   assert(/self\.stream_body_with_base\(&id, resp, &file, offset, None/.test(transfer), 'live HTTP body uses append offset');
 });
 
