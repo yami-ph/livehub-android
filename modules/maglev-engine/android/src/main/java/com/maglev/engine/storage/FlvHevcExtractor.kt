@@ -84,7 +84,7 @@ internal class FlvHevcExtractor : Extractor {
         }
 
         val tagHeader = ByteArray(11)
-        if (!input.readFully(tagHeader, 0, tagHeader.size, true)) return RESULT_END_OF_INPUT
+        if (!input.readFully(tagHeader, 0, tagHeader.size, true)) return Extractor.RESULT_END_OF_INPUT
         val type = tagHeader[0].toInt() and 0xff
         val size = uint24(tagHeader, 1)
         val timestampMs = (tagHeader[7].toLong() and 0xffL) shl 24 or uint24(tagHeader, 4).toLong()
@@ -97,7 +97,7 @@ internal class FlvHevcExtractor : Extractor {
             TAG_VIDEO -> consumeVideo(payload, timestampMs * 1_000L)
             TAG_AUDIO -> consumeAudio(payload, timestampMs * 1_000L)
         }
-        return RESULT_CONTINUE
+        return Extractor.RESULT_CONTINUE
     }
 
     private fun consumeVideo(payload: ByteArray, timestampUs: Long) {
