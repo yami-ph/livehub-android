@@ -3048,6 +3048,7 @@ object EngineHost {
                         }
                     },
                     finish = { id, ok, message ->
+                        if (job.remux && !ok) Log.w(TAG, "rewrap $id: ${message.ifBlank { "MP4 rewrap failed" }}")
                         val told = isOk(call { NativeCore.nativeFinishMux(id, ok, message) })
                         Log.i(TAG, "join $id: engine told ok=$ok accepted=$told, ${SystemClock.elapsedRealtime() - claimedAt} ms after the claim")
                         told
