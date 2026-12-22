@@ -678,14 +678,17 @@ impl Downloads {
 
     /// Where to ask the server to continue after a broken connection.
     fn resume_point(&self, id: &str, pos: u64) -> u64 {
-        self.update(id, |rec, _| {
+        let (at, live_recording) = self.update(id, |rec, _| {
             // A live HTTP response has no stable byte-range representation. Reconnect with a fresh GET and append
             // after the bytes already recorded instead of treating it as a file that must restart at zero.
             let at = if rec.live_recording || can_resume(rec.resumable, rec.validator.as_deref(), rec.size) { pos } else { 0 };
             rec.held = at;
-            at
-        })
-        .unwrap_or(0)
+            (at, rec.live_recording)
+        }).unwrap_or((0, false));
+        if live_recording {
+            self.save();
+        }
+        at
     }
 
     /// Creates the folder, decides whether the part file can be continued and opens it.
@@ -871,7 +874,7 @@ impl Downloads {
                         return Streamed::Stalled(pos);
                     }
                     if self.state_of(id) != Some(State::Downloading) {
-                        let _ = file.sync_data();
+                        let _ = file.sync_all();
                         self.flush_side(id, &mut side, &side_path, file, pos, resumable);
                         self.update(id, |rec, _| rec.held = base_held.saturating_add(pos));
                         self.save();
