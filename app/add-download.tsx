@@ -89,7 +89,7 @@ function streamlinkRecordingFileName(stem: string): string {
   const now = new Date();
   const pad = (value: number) => String(value).padStart(2, '0');
   const timestamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
-  const safeStem = sanitizeFileName(splitName(stem).base.trim()) || 'Live';
+  const safeStem = sanitizeFileName(stem.trim()) || 'Live';
   return `${timestamp}_${safeStem}.mp4`;
 }
 
