@@ -215,7 +215,7 @@ impl Downloads {
             let live_stream = self.update(id, |r, _| {
                 r.start_paused = false;
                 r.allowed_anyway = false;
-                r.state == State::Downloading && r.stream.as_ref().is_some_and(|stream| stream.live)
+                r.state == State::Downloading && (r.live_recording || r.stream.as_ref().is_some_and(|stream| stream.live))
             }).unwrap_or(false);
             self.dispatch(id, if live_stream { Event::UserPauseStream } else { Event::UserPause });
         }
