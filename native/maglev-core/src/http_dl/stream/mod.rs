@@ -287,6 +287,8 @@ pub struct MediaPlan {
     pub duration_sec: f64,
     /// fMP4 / CMAF (has an init segment or `.m4s`-like names). Otherwise MPEG-TS.
     pub fmp4: bool,
+    /// BIGO's proprietary first-two-TS-packet obfuscation seed, from EXT-X-BIGO-WEB-PROTECTION.
+    pub bigo_seed: Option<u32>,
 }
 
 impl MediaPlan {
