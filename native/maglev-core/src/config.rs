@@ -203,7 +203,7 @@ fn cap_on_clusters(text: &str, max_chars: usize, max_bytes: usize) -> String {
     out
 }
 
-/// Configured destination folder names for each of the seven fixed file categories.
+/// Configured destination folder names for each of the eight fixed file categories.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SortByTypeFolders {
@@ -249,7 +249,7 @@ impl SortByTypeFolders {
     /// Cleans all eight names and enforces case-insensitive uniqueness, resetting any invalid,
     /// empty or colliding name to its default so two categories can never share a folder.
     pub fn sanitize(&mut self) {
-        let mut vals: [String; 7] = [
+        let mut vals: [String; 8] = [
             clean_folder_name(&self.videos),
             clean_folder_name(&self.music),
             clean_folder_name(&self.documents),
