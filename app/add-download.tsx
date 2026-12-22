@@ -85,17 +85,25 @@ function streamlinkLiveSubfolder(raw: string): string | null {
   return null;
 }
 
+function streamlinkRecordingFileName(stem: string): string {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const timestamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+  const safeStem = sanitizeFileName(splitName(stem).base.trim()) || 'Live';
+  return `${timestamp}_${safeStem}.mp4`;
+}
+
 function streamlinkLiveFileName(raw: string): string | null {
   try {
     const url = new URL(raw);
     const host = url.hostname.toLowerCase().replace(/^www\./, '');
     if ((host === 'tiktok.com' || host.endsWith('.tiktok.com'))) {
       const match = url.pathname.match(/^\/@([^/]+)\/live(?:\/|$)/i);
-      return match ? `TikTok_${sanitizeFileName(decodeURIComponent(match[1]))}.ts` : null;
+      return match ? `TikTok_${sanitizeFileName(decodeURIComponent(match[1]))}.mp4` : null;
     }
     if (host === 'bigo.tv' || host.endsWith('.bigo.tv')) {
       const match = url.pathname.match(/^\/(\d+)(?:\/|$)/);
-      return match ? `BIGO_${match[1]}.ts` : null;
+      return match ? `BIGO_${match[1]}.mp4` : null;
     }
   } catch {
     return null;
@@ -616,9 +624,10 @@ export default function AddDownloadScreen() {
           ...statsOption({ via: 'video', format: videoFormat(null) }),
           ...(resolved.headers && Object.keys(resolved.headers).length ? { headers: resolved.headers } : {}),
           liveRecording: true,
+          remuxLiveToMp4: resolved.streamKind !== 'hls',
           ...(streamlinkLiveSubfolder(urlRef.current) ? { subfolder: streamlinkLiveSubfolder(urlRef.current)! } : {}),
           ...(resolved.streamKind === 'hls' ? { stream: { kind: 'hls', variantId: 'best', live: true } } : {}),
-          name: renamed ?? `${sanitizeFileName(baseName.trim()) || 'Live'}.ts`,
+          name: streamlinkRecordingFileName(renamed ? splitName(renamed).base : baseName.trim()),
           ...(folderPath ? { folder: folderPath } : {}),
           sort: !folderPath && sortEnabled,
           ...(explicitCategoryId ? { category: explicitCategoryId } : {}),
