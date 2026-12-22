@@ -3206,6 +3206,7 @@ object EngineHost {
     }
 
     fun pauseDownload(id: String) = call { NativeCore.nativePauseDownload(id) }.also { pollNow() }
+    fun stopLiveRecording(id: String) = call { NativeCore.nativeStopLiveRecording(id) }.also { pollNow() }
     fun resumeDownload(id: String) = call { NativeCore.nativeResumeDownload(id) }.also {
         // A failed resume leaves it paused, so Pause all's list must still name it.
         if (isOk(it)) forgetPausedByAll(DownloadNoticeModel.keyOfDownload(id))
