@@ -1551,6 +1551,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn bigo_packet_mask_only_changes_the_first_sixteen_bytes_of_two_ts_packets() {
+        let mut bytes = vec![0u8; 188 * 3];
+        decrypt_bigo_packets(&mut bytes, 0x1234_5678);
+        assert!(bytes[..16].iter().any(|b| *b != 0));
+        assert!(bytes[16..188].iter().all(|b| *b == 0));
+        assert!(bytes[188..204].iter().any(|b| *b != 0));
+        assert!(bytes[204..].iter().all(|b| *b == 0));
+    }
+
+    #[test]
     fn stream_errors_map_to_download_errors() {
         assert_eq!(stream_dl_error(StreamError::Protected), DlError::StreamProtected);
         assert_eq!(stream_dl_error(StreamError::Live), DlError::StreamLive);
