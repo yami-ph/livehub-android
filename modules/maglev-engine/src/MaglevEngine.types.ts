@@ -874,6 +874,8 @@ export interface DownloadSnapshot {
   fromRead?: boolean;
   /** Saves sound only (set by the video-site screens and jobs). Absent on downloads from before the field. */
   sound?: boolean;
+  /** True for live recordings regardless of whether Streamlink resolved them as HLS or direct HTTP. */
+  liveRecording?: boolean;
   /** Bytes, or null while the server has not said. */
   size: number | null;
   downloaded: number;
@@ -1172,6 +1174,8 @@ export interface DownloadOptions {
   stats?: StatsTag;
   /** Save an HLS or DASH stream. The link is the playlist. */
   stream?: StreamSelection;
+  /** Marks a direct HTTP response as a live recording, so Stop and append-on-resume use the live lifecycle. */
+  liveRecording?: boolean;
   /**
    * A video file and an audio file from a video site, joined at the end. The link passed to
    * `addDownload` is the video file's. `size` is set only when the site states it exactly. Not with `stream`.
