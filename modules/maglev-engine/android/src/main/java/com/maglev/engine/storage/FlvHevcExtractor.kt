@@ -4,20 +4,15 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.ParsableByteArray
-import androidx.media3.container.NalUnitUtil
-import androidx.media3.datasource.FileDataSource
 import androidx.media3.extractor.AacUtil
-import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
-import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.HevcConfig
 import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.TrackOutput
 import java.io.ByteArrayOutputStream
-import java.io.EOFException
 import java.io.IOException
 
 /**
