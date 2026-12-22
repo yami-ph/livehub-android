@@ -589,9 +589,11 @@ impl Downloads {
                     });
                     if status == 401 || n.unwrap_or(3) >= 3 {
                         self.dispatch(&id, Event::Auth);
+                        self.finish_live_stop(&id, &file, live_recording);
                         return;
                     }
                     if !self.transient(&id, None).await {
+                        self.finish_live_stop(&id, &file, live_recording);
                         return;
                     }
                 }
