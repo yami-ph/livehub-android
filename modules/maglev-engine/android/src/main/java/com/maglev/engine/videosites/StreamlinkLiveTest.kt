@@ -66,9 +66,13 @@ try:
         "python": __import__("sys").version.split()[0]
     }
     if os.environ.get("LIVEHUB_STREAMLINK_INCLUDE_STREAM") == "1":
+        from streamlink.stream.hls import HLSStream
+        from streamlink.stream.http import HTTPStream
         stream_type = type(selected).__name__
-        if stream_type not in ("HTTPStream", "HLSStream"):
-            raise RuntimeError("This live stream uses " + stream_type + "; the recorder supports HTTPStream and HLSStream.")
+        is_hls = isinstance(selected, HLSStream)
+        is_http = isinstance(selected, HTTPStream)
+        if not (is_hls or is_http):
+            raise RuntimeError("This live stream uses " + stream_type + "; the recorder supports HTTPStream and HLSStream subclasses.")
         import requests
         args = getattr(selected, "args", {})
         prepared = session.http.prepare_request(requests.Request(
@@ -78,7 +82,8 @@ try:
             cookies=args.get("cookies")
         ))
         result["streamUrl"] = selected.url
-        result["streamKind"] = "hls" if stream_type == "HLSStream" else "http"
+        result["streamKind"] = "hls" if is_hls else "http"
+        result["streamProtocol"] = "bigo-hls" if any(cls.__name__ == "BigoHLSStream" for cls in type(selected).__mro__) else result["streamKind"]
         result["headers"] = dict(prepared.headers)
     print(json.dumps(result))
 except Exception as exc:
