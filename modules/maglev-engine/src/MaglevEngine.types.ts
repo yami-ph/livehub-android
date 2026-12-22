@@ -1069,6 +1069,8 @@ export type StreamKind = 'hls' | 'dash';
 
 export interface DownloadStream {
   kind: StreamKind | 'parts';
+  /** True for an active live HLS recording; exposes the graceful Stop recording action. */
+  live?: boolean;
   segmentsDone: number;
   segmentsTotal: number;
 }
