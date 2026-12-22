@@ -33,6 +33,7 @@ async function main() {
   const typesTs = read('modules/maglev-engine/src/MaglevEngine.types.ts');
   const bridgeTs = read('modules/maglev-engine/src/MaglevNativeBridge.ts');
   const engineHost = read('modules/maglev-engine/android/src/main/java/com/maglev/engine/EngineHost.kt');
+  const addDownload = read('app/add-download.tsx');
 
   check('engine-boundary documents sortPreview and nativeSortPreview', boundary.includes('`sortPreview(') && boundary.includes('`nativeSortPreview`'));
   check('lib.rs registers pure sort module', /\bpub mod sort;/.test(libRs));
@@ -123,6 +124,7 @@ async function main() {
   check('Livestream is a configurable eighth category', DEFAULT_SETTINGS.storage.sortByType.folders.livestream === 'Livestream' && SORT_CATEGORY_IDS.includes('livestream'));
   check('native category is explicit, not inferred from extensions', sortRs.includes('Livestream') && sortRs.includes('"livestream"'));
   check('Android storage labels and health probes include Livestream', (engineHost.match(/"livestream" to "Livestream"/g) || []).length === 2);
+  check('Streamlink Add preview shows Livestream, not the .ts Videos guess', addDownload.includes('previewFolder: streamlinkLive ? sortFolders.livestream : previewFolder') && addDownload.includes('streamlinkLive ? sortFolders.livestream : previewFolder'));
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
