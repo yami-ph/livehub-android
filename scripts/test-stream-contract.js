@@ -186,7 +186,7 @@ check('segments go through the shared download rules', () => {
 check('direct HTTP live recordings share the native live lifecycle', () => {
   const driver = readRustModule('native/maglev-core/src/http_dl/driver.rs');
   const actions = read('native/maglev-core/src/http_dl/driver/actions.rs');
-  const transfer = readRustModule('native/maglev-core/src/http_dl/driver/transfer.rs');
+  const transfer = read('native/maglev-core/src/http_dl/driver/transfer.rs');
   assert(/pub live_recording: bool/.test(read('native/maglev-core/src/http_dl/driver/options.rs')), 'native add option');
   assert(/#\[serde\(default\)\]\s*pub live_recording: bool/.test(driver), 'persisted record marker');
   assert(/"live_recording": r\.live_recording/.test(actions), 'snapshot marker');
