@@ -1225,8 +1225,13 @@ impl Downloads {
         if self.state_of(id) == Some(State::Downloading) {
             self.dispatch(id, Event::AllBytes);
         }
-        let extract = self.update(id, |r, _| r.extract_audio).unwrap_or(false);
-        if !extract && self.state_of(id) == Some(State::Verifying) {
+        let (extract, remux) = self.update(id, |r, _| (r.extract_audio, r.remux_to_mp4)).unwrap_or((false, false));
+        let mux = extract || remux;
+        self.update(id, |r, _| {
+            r.mux_needed = mux;
+            r.mux_progress = None;
+        });
+        if !mux && self.state_of(id) == Some(State::Verifying) {
             self.name_from_content(id);
             self.dispatch(id, Event::HashOk);
         }
