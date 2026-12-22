@@ -486,7 +486,8 @@ export function downloadActions(d: DownloadSnapshot, ctx: BlockContext = {}): Do
   if (d.debridJobId && needsFreshDebridLink(d)) return [A.debridFresh];
   switch (d.state) {
     case 'downloading':
-      return d.liveRecording || d.stream?.live ? [A.stopRecording] : [A.pause];
+      // A live recording can be paused and resumed; Stop recording remains a separate finalizing action.
+      return d.liveRecording || d.stream?.live ? [A.pause, A.stopRecording] : [A.pause];
     case 'queued':
       return [A.pause];
     case 'paused': {
