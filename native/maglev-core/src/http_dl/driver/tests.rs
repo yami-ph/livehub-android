@@ -160,6 +160,14 @@ fn options_accept_the_contract_shape() {
 }
 
 #[test]
+fn options_accept_direct_live_mp4_finalization() {
+    let o = parse_options(r#"{"live_recording":true,"remux_live_to_mp4":true,"name":"2026-12-22_23-11-00_TikTok_creator.mp4"}"#).unwrap();
+    assert!(o.live_recording);
+    assert!(o.remux_live_to_mp4);
+    assert_eq!(o.name.as_deref(), Some("2026-12-22_23-11-00_TikTok_creator.mp4"));
+}
+
+#[test]
 fn options_accept_video_site_parts() {
     let o = parse_options(
         r#"{"parts":{"video":{"url":"https://v.test/v","size":1000,"headers":{"User-Agent":"UA"}},"audio":{"url":"https://a.test/a"}},
