@@ -876,6 +876,8 @@ export interface DownloadSnapshot {
   sound?: boolean;
   /** True for live recordings regardless of whether Streamlink resolved them as HLS or direct HTTP. */
   liveRecording?: boolean;
+  /** Rewrap a direct Streamlink MPEG-TS recording into MP4 when the live recording is stopped. */
+  remuxLiveToMp4?: boolean;
   /** Bytes, or null while the server has not said. */
   size: number | null;
   downloaded: number;
