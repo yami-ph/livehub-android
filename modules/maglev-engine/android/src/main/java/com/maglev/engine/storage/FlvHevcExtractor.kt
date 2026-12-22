@@ -37,11 +37,11 @@ internal class FlvHevcExtractor : Extractor {
             if (!input.peekFully(header, 0, header.size, true)) return false
             if (header[0] != 'F'.code.toByte() || header[1] != 'L'.code.toByte() || header[2] != 'V'.code.toByte()) return false
             val dataOffset = uint32(header, 5)
-            if (dataOffset < 9 || dataOffset > Int.MAX_VALUE - 4) return false
+            if (dataOffset < 9 || dataOffset > Int.MAX_VALUE.toLong() - 4L) return false
             input.resetPeekPosition()
             input.advancePeekPosition(dataOffset.toInt() + 4)
-            repeat(128) {
-                if (!input.peekFully(tagHeader, 0, tagHeader.size, true)) return@repeat
+            for (index in 0 until 4096) {
+                if (!input.peekFully(tagHeader, 0, tagHeader.size, true)) break
                 val type = tagHeader[0].toInt() and 0xff
                 val size = uint24(tagHeader, 1)
                 if (type == TAG_VIDEO) {
