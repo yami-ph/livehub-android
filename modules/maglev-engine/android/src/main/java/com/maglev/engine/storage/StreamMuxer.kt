@@ -661,7 +661,9 @@ object StreamMuxer {
                 // A rewrapped stream with no sound track becomes a picture-only mp4.
                 if (aIdx < 0 && !rewrap) throw MuxException("The audio part has no audio track")
                 val aMime = if (aIdx >= 0) mimeOf(ax, aIdx) else null
-                val fits = if (rewrap) canRewrap(mimeOf(vx, vIdx), aMime) else canJoin(mimeOf(vx, vIdx), aMime)
+                val vMime = mimeOf(vx, vIdx)
+                val fits = if (rewrap) canRewrap(vMime, aMime) else canJoin(vMime, aMime)
+                if (rewrap && !fits) Log.w(TAG, "rewrap rejected: video=$vMime audio=$aMime")
                 if (!fits) throw MuxException(CANT_JOIN)
                 vx.selectTrack(vIdx)
                 if (aIdx >= 0) ax.selectTrack(aIdx)
@@ -706,7 +708,13 @@ object StreamMuxer {
                         }
                         val flags = if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
                         val t = ex.sampleTime
-                        if (rewrap && timeJumps(if (source == Source.VIDEO) maxVideoUs else maxAudioUs, t)) throw MuxException(CANT_JOIN)
+                        if (rewrap) {
+                            val previousMax = if (source == Source.VIDEO) maxVideoUs else maxAudioUs
+                            if (timeJumps(previousMax, t)) {
+                                Log.w(TAG, "rewrap rejected: timestamp discontinuity track=$source previous=$previousMax next=$t")
+                                throw MuxException(CANT_JOIN)
+                            }
+                        }
                         muxer.writeSampleData(track, buf, BufferInfo(maxOf(0L, t - base), size, flags))
                         if (source == Source.VIDEO) {
                             videoSamples++
