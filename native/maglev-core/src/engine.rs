@@ -1298,6 +1298,11 @@ impl MaglevEngine {
         self.downloads.pause(id)
     }
 
+    /// Gracefully stop a live recording and finalize the segments already saved.
+    pub fn stop_live_recording(&self, id: &str) -> Result<(), EngineError> {
+        self.downloads.stop_live(id)
+    }
+
     pub fn resume_download(&self, id: &str) -> Result<control::Admitted, EngineError> {
         self.downloads.resume(id)
     }
