@@ -66,7 +66,7 @@ internal class FlvHevcExtractor : Extractor {
     override fun read(input: ExtractorInput, seekPosition: PositionHolder): Int {
         if (!headerRead) {
             val header = ByteArray(9)
-            if (!input.readFully(header, 0, header.size, true)) return RESULT_END_OF_INPUT
+            if (!input.readFully(header, 0, header.size, true)) return Extractor.RESULT_END_OF_INPUT
             if (header[0] != 'F'.code.toByte() || header[1] != 'L'.code.toByte() || header[2] != 'V'.code.toByte()) {
                 throw IOException("Invalid FLV header")
             }
@@ -80,7 +80,7 @@ internal class FlvHevcExtractor : Extractor {
             out.endTracks()
             out.seekMap(SeekMap.Unseekable(C.TIME_UNSET))
             headerRead = true
-            return RESULT_CONTINUE
+            return Extractor.RESULT_CONTINUE
         }
 
         val tagHeader = ByteArray(11)
