@@ -958,7 +958,7 @@ impl Downloads {
                 if alive != Some(true) {
                     // Pause/Stop may arrive between periodic sidecar flushes. Sync the exact written offset before
                     // saving the record so the next live GET appends instead of truncating or overwriting it.
-                    let _ = file.sync_data();
+                    let _ = file.sync_all();
                     self.flush_side(id, &mut side, &side_path, file, pos, resumable);
                     self.update(id, |rec, _| rec.held = base_held.saturating_add(pos));
                     self.save();
