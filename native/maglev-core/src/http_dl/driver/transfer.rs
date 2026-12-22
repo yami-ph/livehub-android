@@ -308,6 +308,7 @@ impl Downloads {
         let mut skip_recheck = false;
         loop {
             if self.state_of(&id) != Some(State::Downloading) {
+                self.finish_live_stop(&id, &file, live_recording);
                 return;
             }
             if share {
@@ -359,6 +360,7 @@ impl Downloads {
                         return;
                     }
                     if !self.transient(&id, None).await {
+                        self.finish_live_stop(&id, &file, live_recording);
                         return;
                     }
                     continue;
@@ -479,9 +481,7 @@ impl Downloads {
                         Streamed::Stopped => {
                             // Stop recording transitions to Verifying; after the HTTP body has flushed its last bytes,
                             // use the normal finalization path. A user pause simply leaves the part file in place.
-                            if self.state_of(&id) == Some(State::Verifying) {
-                                self.finish(&id, &file);
-                            }
+                            self.finish_live_stop(&id, &file, live_recording);
                             return;
                         },
                         Streamed::Done(pos) => {
@@ -504,6 +504,7 @@ impl Downloads {
                             // The server closed early: treat it as a broken connection.
                             held = self.resume_point(&id, pos);
                             if !self.after_break(&id, &mut clock).await {
+                                self.finish_live_stop(&id, &file, live_recording);
                                 return;
                             }
                         }
@@ -516,6 +517,7 @@ impl Downloads {
                         Streamed::Stalled(pos) => {
                             held = self.resume_point(&id, pos);
                             if !self.stall_retry(&id, Some(&mut clock)).await {
+                                self.finish_live_stop(&id, &file, live_recording);
                                 return;
                             }
                         }
@@ -562,6 +564,7 @@ impl Downloads {
                 }
                 Reply::Retry { retry_after } => {
                     if !self.transient(&id, retry_after).await {
+                        self.finish_live_stop(&id, &file, live_recording);
                         return;
                     }
                 }
@@ -674,6 +677,14 @@ impl Downloads {
             tokio::time::sleep(backoff_delay(n, retry_after, jitter())).await;
         }
         self.state_of(id) == Some(State::Downloading)
+    }
+
+    /// A direct HTTP live recording may be stopped while the transfer is between requests or backing off.
+    /// Once its writer has yielded, finalize the synced part through the ordinary completion path.
+    fn finish_live_stop(self: &Arc<Self>, id: &str, file: &File, live_recording: bool) {
+        if live_recording && self.state_of(id) == Some(State::Verifying) {
+            self.finish(id, file);
+        }
     }
 
     /// Where to ask the server to continue after a broken connection.
