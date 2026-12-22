@@ -815,6 +815,7 @@ impl Downloads {
                         "kind": s.kind,
                         "segments_done": s.segments_done,
                         "segments_total": s.segments_total,
+                        "live": s.live,
                     })),
                     "mux_needed": r.mux_needed && r.state == State::Verifying,
                     "remux_to_mp4": r.remux_to_mp4,
