@@ -813,7 +813,7 @@ impl Downloads {
                         0
                     },
                     "down_limit_bps": r.down_limit_bps,
-                    "resumable": r.resumable || r.stream.is_some(),
+                    "resumable": r.resumable || r.stream.is_some() || r.live_recording,
                     "stream": r.stream.as_ref().map(|s| json!({
                         "kind": s.kind,
                         "segments_done": s.segments_done,
