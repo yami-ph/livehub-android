@@ -126,7 +126,7 @@ async function main() {
   check('Android storage labels and health probes include Livestream', (engineHost.match(/"livestream" to "Livestream"/g) || []).length === 2);
   check('Streamlink Add preview shows Livestream, not the .ts Videos guess', addDownload.includes('previewFolder: streamlinkLive ? sortFolders.livestream : previewFolder') && addDownload.includes('streamlinkLive ? sortFolders.livestream : previewFolder'));
   check('Streamlink recordings use timestamped MP4 filenames', addDownload.includes('streamlinkRecordingFileName') && addDownload.includes('${timestamp}_${safeStem}.mp4') && addDownload.includes('name: streamlinkRecordingFileName('));
-  check('direct HTTP Streamlink recordings request native MP4 remux', addDownload.includes('remuxLiveToMp4: resolved.streamKind !== \'hls\'') && typesTs.includes('remuxLiveToMp4?: boolean'));
+  check('direct HTTP Streamlink recordings request native MP4 remux', addDownload.includes('remuxLiveToMp4: true') && typesTs.includes('remuxLiveToMp4?: boolean'));
 
 
   console.log(`\n${passed} passed, ${failed} failed`);
