@@ -348,12 +348,14 @@ impl DashRep {
                 segments: vec![Segment { url: url.clone(), range: None, key: None, whole_file: true }],
                 duration_sec: self.period_dur,
                 fmp4: true,
+                bigo_seed: None,
             }),
             SegSource::List { init, items } => Ok(MediaPlan {
                 init: init.clone(),
                 segments: items.clone(),
                 duration_sec: self.period_dur,
                 fmp4: true,
+                bigo_seed: None,
             }),
             SegSource::Template(t) => {
                 let url = |number: u64, time: u64| -> Result<String, StreamError> {
@@ -413,7 +415,7 @@ impl DashRep {
                     }
                     None => None,
                 };
-                Ok(MediaPlan { init, segments, duration_sec: self.period_dur, fmp4: true })
+                Ok(MediaPlan { init, segments, duration_sec: self.period_dur, fmp4: true, bigo_seed: None })
             }
         }
     }
