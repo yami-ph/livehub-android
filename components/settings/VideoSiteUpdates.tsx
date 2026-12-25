@@ -5,7 +5,7 @@ import { maglevEngine } from 'maglev-engine';
 import { useMaglevEngine } from '../../context/EngineContext';
 import { Button, ExperimentalTag, ListRow, SectionHeader, TextField, Toggle } from '../ui';
 import { Caption, Card } from './SettingsParts';
-import { listsCopy } from '../../constants/copy';
+import { listsCopy, notices } from '../../constants/copy';
 import { videoSitesCopy } from '../../constants/selfUpdateCopy';
 import { useUpdatePrefs } from '../../utils/prefs/update';
 import { getVideoSitesReport, type VideoSitesReport } from '../../utils/videoSitesStatus';
@@ -55,9 +55,9 @@ function CopyableDiagnosticLog({ children, copyText }: { children: React.ReactNo
   const copy = useCallback(async () => {
     try {
       await Clipboard.setStringAsync(copyText);
-      showNotice({ message: 'Logs copied' }, 2200);
+      showNotice({ message: notices.inline.logsCopied }, 2200);
     } catch (error) {
-      showNotice({ message: error instanceof Error ? error.message : 'Could not copy logs', error: true }, 3500);
+      showNotice({ message: error instanceof Error ? error.message : notices.inline.logsCopyFailed, error: true }, 3500);
     }
   }, [copyText, showNotice]);
   return (
