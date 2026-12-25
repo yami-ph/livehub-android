@@ -38,6 +38,7 @@ const muxer = stripKotlinComments(read(`${KT}/storage/StreamMuxer.kt`));
 const types = read('modules/maglev-engine/src/MaglevEngine.types.ts');
 const bridge = read('modules/maglev-engine/src/MaglevNativeBridge.ts');
 const mock = read('modules/maglev-engine/src/MaglevMockEngine.ts');
+const streamlinkLive = read(`${KT}/videosites/StreamlinkLiveTest.kt`);
 const ctx = read('context/EngineContext.tsx');
 const pkg = JSON.parse(read('package.json'));
 
@@ -95,6 +96,12 @@ check('TS types and calls are present', () => {
   for (const f of ['estBytes', 'durationSec', 'audioTracks', 'variantId', 'segmentsDone', 'segmentsTotal']) {
     assert(types.includes(f), `${f} missing in the TS types`);
   }
+});
+
+check('BIGO HLS plugin streams adapt to the existing recorder HLS contract', () => {
+  assert(/is_bigo_hls = any\(cls\.__name__ == "BigoHLSStream" for cls in type\(selected\).__mro__\)/.test(streamlinkLive), 'BigoHLSStream must be identified without changing Streamlink');
+  assert(/is_hls = isinstance\(selected, HLSStream\) or is_bigo_hls/.test(streamlinkLive), 'BigoHLSStream must be passed to the recorder as HLS');
+  assert(/result\["streamUrl"\] = selected\.url/.test(streamlinkLive) && /result\["headers"\] = dict\(prepared\.headers\)/.test(streamlinkLive), 'the resolved playlist URL and prepared request headers must be preserved');
 });
 
 check('the mock engine never invents streams (AGENTS 4.1)', () => {
