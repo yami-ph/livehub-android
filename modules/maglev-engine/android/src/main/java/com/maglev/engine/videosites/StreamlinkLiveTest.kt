@@ -69,7 +69,10 @@ try:
         from streamlink.stream.hls import HLSStream
         from streamlink.stream.http import HTTPStream
         stream_type = type(selected).__name__
-        is_hls = isinstance(selected, HLSStream)
+        # BIGO exposes its HLS playlist through a plugin-specific stream class rather than HLSStream.
+        # Adapt it here to the recorder's existing HLS contract; do not patch Streamlink's plugin.
+        is_bigo_hls = any(cls.__name__ == "BigoHLSStream" for cls in type(selected).__mro__)
+        is_hls = isinstance(selected, HLSStream) or is_bigo_hls
         is_http = isinstance(selected, HTTPStream)
         if not (is_hls or is_http):
             raise RuntimeError("This live stream uses " + stream_type + "; the recorder supports HTTPStream and HLSStream subclasses.")
