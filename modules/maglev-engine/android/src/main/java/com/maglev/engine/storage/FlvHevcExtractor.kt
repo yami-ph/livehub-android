@@ -9,6 +9,7 @@ import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.HevcConfig
+import androidx.media3.container.NalUnitUtil
 import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.SeekMap
 import androidx.media3.extractor.TrackOutput
@@ -20,11 +21,20 @@ import java.io.IOException
  * only accepts AVC, so this extractor handles HEVC video and AAC audio and leaves every other
  * container/codec to the normal extractors.
  */
+internal data class FlvHevcConfig(
+    val initializationData: List<ByteArray>,
+    val nalUnitLengthFieldLength: Int,
+    val width: Int,
+    val height: Int,
+    val pixelWidthHeightRatio: Float,
+    val codecs: String?,
+)
+
 internal class FlvHevcExtractor : Extractor {
     private var output: ExtractorOutput? = null
     private var video: TrackOutput? = null
     private var audio: TrackOutput? = null
-    private var videoConfig: HevcConfig? = null
+    private var videoConfig: FlvHevcConfig? = null
     private var audioReady = false
     private var headerRead = false
     private var firstSampleTimeUs: Long? = null
@@ -112,7 +122,7 @@ internal class FlvHevcExtractor : Extractor {
         when (packetType) {
             0 -> {
                 val configBytes = payload.copyOfRange(5, payload.size)
-                val config = HevcConfig.parse(ParsableByteArray(configBytes))
+                val config = parseHevcConfig(configBytes)
                 if (config.initializationData.isEmpty() || config.width <= 0 || config.height <= 0) {
                     throw IOException("Invalid FLV HEVC configuration")
                 }
@@ -197,6 +207,69 @@ internal class FlvHevcExtractor : Extractor {
     override fun release() = Unit
 
     companion object {
+        /**
+         * Media3 1.11 dereferences VPS layerInfos for single-layer VPS records, where that field
+         * is intentionally null. Parse SPS/PPS without VPS to obtain dimensions, then rebuild
+         * decoder initialization data from every original NAL in its original order.
+         */
+        internal fun parseHevcConfig(record: ByteArray): FlvHevcConfig {
+            require(record.size >= 23) { "Truncated HEVC configuration record" }
+            val arrayCount = record[22].toInt() and 0xff
+            val filtered = ByteArrayOutputStream(record.size)
+            filtered.write(record, 0, 23)
+            val allNals = ByteArrayOutputStream(record.size)
+            var position = 23
+            var keptArrays = 0
+
+            repeat(arrayCount) {
+                require(record.size - position >= 3) { "Truncated HEVC configuration array" }
+                val header = record[position++].toInt() and 0xff
+                val nalType = header and 0x3f
+                val count = ((record[position++].toInt() and 0xff) shl 8) or
+                    (record[position++].toInt() and 0xff)
+                val arrayOut = ByteArrayOutputStream()
+                arrayOut.write(header)
+                arrayOut.write((count ushr 8) and 0xff)
+                arrayOut.write(count and 0xff)
+
+                repeat(count) {
+                    require(record.size - position >= 2) { "Truncated HEVC NAL length" }
+                    val length = ((record[position++].toInt() and 0xff) shl 8) or
+                        (record[position++].toInt() and 0xff)
+                    require(length > 0 && length <= record.size - position) { "Invalid HEVC NAL length" }
+                    allNals.write(START_CODE)
+                    allNals.write(record, position, length)
+                    if (nalType != NalUnitUtil.H265_NAL_UNIT_TYPE_VPS) {
+                        arrayOut.write((length ushr 8) and 0xff)
+                        arrayOut.write(length and 0xff)
+                        arrayOut.write(record, position, length)
+                    }
+                    position += length
+                }
+
+                if (nalType != NalUnitUtil.H265_NAL_UNIT_TYPE_VPS) {
+                    filtered.write(arrayOut.toByteArray())
+                    keptArrays++
+                }
+            }
+            if (position < record.size) filtered.write(record, position, record.size - position)
+            val filteredRecord = filtered.toByteArray()
+            filteredRecord[22] = keptArrays.toByte()
+            val parsed = HevcConfig.parse(ParsableByteArray(filteredRecord))
+            val initialization = allNals.toByteArray()
+            require(initialization.isNotEmpty() && parsed.width > 0 && parsed.height > 0) {
+                "Invalid FLV HEVC configuration"
+            }
+            return FlvHevcConfig(
+                initializationData = listOf(initialization),
+                nalUnitLengthFieldLength = parsed.nalUnitLengthFieldLength,
+                width = parsed.width,
+                height = parsed.height,
+                pixelWidthHeightRatio = parsed.pixelWidthHeightRatio,
+                codecs = parsed.codecs,
+            )
+        }
+
         private const val TAG_AUDIO = 8
         private const val TAG_VIDEO = 9
         private const val VIDEO_CODEC_HEVC = 12
