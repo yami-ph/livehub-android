@@ -1815,7 +1815,7 @@ const ALL_SETTINGS: SettingEntry[] = [
     "Python runtime",
     "video-sites",
     "Video sites",
-    ["python", "embedded python", "runtime", "diagnostic", "yt-dlp", "interpreter"],
+    ["python", "embedded python", "runtime", "diagnostic", "interpreter"],
     "Python runtime diagnostic",
   ),
   e(
