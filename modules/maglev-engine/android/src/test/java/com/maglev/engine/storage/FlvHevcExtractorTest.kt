@@ -1,7 +1,5 @@
 package com.maglev.engine.storage
 
-import androidx.media3.common.util.ParsableByteArray
-import androidx.media3.extractor.HevcConfig
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -17,7 +15,7 @@ class FlvHevcExtractorTest {
                 "20 20 10 22 00 01 00 09 44 01 c0 e2 80 b1 70 66 48"
         )
 
-        val config = HevcConfig.parse(ParsableByteArray(record))
+        val config = FlvHevcExtractor.parseHevcConfig(record)
 
         assertEquals(4, config.nalUnitLengthFieldLength)
         assertEquals(640, config.width)
