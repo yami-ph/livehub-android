@@ -620,6 +620,14 @@ export default function AddDownloadScreen() {
           setPhase('ready');
           return;
         }
+        // BIGO's HLS playlist is not a plain HLS feed: Streamlink decrypts its segments.
+        // Do not send the raw playlist to the native recorder, which would save unusable TS data.
+        if (resolved.streamProtocol === 'bigo-hls') {
+          haptic('fail');
+          setAddError(notices.inline.bigoLiveNeedsStreamlinkReader);
+          setPhase('ready');
+          return;
+        }
         res = await startDownload(resolved.streamUrl, {
           ...statsOption({ via: 'video', format: videoFormat(null) }),
           ...(resolved.headers && Object.keys(resolved.headers).length ? { headers: resolved.headers } : {}),
