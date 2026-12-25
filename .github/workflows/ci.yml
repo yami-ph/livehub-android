@@ -14,7 +14,7 @@ on:
   # key in android-test-key/. Only the job `sign` holds the release key, through the `release-signing` environment,
   # which GitHub opens only to the main and dev branches (and v* tags in release-apk.yml). It runs on pushes to main
   # and dev and re-signs the test-signed build with apksigner, without running any of the repository's build code.
-  # Pull requests (forks included) and every other branch build com.livehub.android.pr ("Maglev PR", plugins/withPrBuild.js),
+  # Pull requests (forks included) and every other branch build com.livehub.android.pr ("LiveHub PR", plugins/withPrBuild.js),
   # which installs next to the real app. A pull request into main builds com.livehub.android so main can re-sign its bytes.
   push:
     branches: [main, dev]
