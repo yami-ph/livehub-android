@@ -1178,6 +1178,8 @@ export interface DownloadOptions {
   stream?: StreamSelection;
   /** Marks a direct HTTP response as a live recording, so Pause/Stop and append-on-resume use the live lifecycle. */
   liveRecording?: boolean;
+  /** Rewrap a direct MPEG-TS livestream recording into MP4 when the recording stops. */
+  remuxLiveToMp4?: boolean;
   /** Relative platform/username folder for a Streamlink livestream, e.g. `TikTok/username`. */
   subfolder?: string;
   /**
