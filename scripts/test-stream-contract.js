@@ -99,8 +99,9 @@ check('TS types and calls are present', () => {
 });
 
 check('BIGO HLS plugin streams adapt to the existing recorder HLS contract', () => {
-  assert(/is_bigo_hls = any\(cls\.__name__ == "BigoHLSStream" for cls in type\(selected\).__mro__\)/.test(streamlinkLive), 'BigoHLSStream must be identified without changing Streamlink');
-  assert(/is_hls = isinstance\(selected, HLSStream\) or is_bigo_hls/.test(streamlinkLive), 'BigoHLSStream must be passed to the recorder as HLS');
+  assert(/is_bigo_hls = any\(cls\.__name__ == "BigoHLSStream" for cls in type\(selected\).__mro__\)/.test(streamlinkLive), 'BigoHLSStream protocol metadata must be retained without changing Streamlink');
+  assert(/is_hls = isinstance\(selected, HLSStream\)/.test(streamlinkLive), 'HLS subclasses such as BigoHLSStream must use the HLS path');
+  assert(/streamProtocol.*bigo-hls/.test(streamlinkLive), 'BIGO HLS must remain distinguishable to the caller');
   assert(/result\["streamUrl"\] = selected\.url/.test(streamlinkLive) && /result\["headers"\] = dict\(prepared\.headers\)/.test(streamlinkLive), 'the resolved playlist URL and prepared request headers must be preserved');
 });
 
