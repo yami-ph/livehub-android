@@ -145,6 +145,7 @@ except Exception as exc:
             "python" to json.optString("python").takeIf { it.isNotBlank() },
             "streamType" to json.optString("streamType").takeIf { it.isNotBlank() },
             "streamKind" to json.optString("streamKind").takeIf { it == "http" || it == "hls" },
+            "streamProtocol" to json.optString("streamProtocol").takeIf { it == "http" || it == "hls" || it == "bigo-hls" },
             "qualities" to names,
             "errorType" to json.optString("errorType").takeIf { it.isNotBlank() },
             "message" to json.optString("error").takeIf { it.isNotBlank() },
