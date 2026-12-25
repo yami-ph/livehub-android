@@ -82,7 +82,6 @@ export const notices = {
     apiKeyFailed: "Couldn't save the API key on this device. Try again.",
     logsCopied: 'Logs copied.',
     logsCopyFailed: "Couldn't copy logs. Try again.",
-    bigoLiveNeedsStreamlinkReader: "BIGO's protected HLS segments need Streamlink's segment reader.",
   },
   /** context/EngineContext.tsx */
   engine: {
