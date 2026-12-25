@@ -39,6 +39,7 @@ const types = read('modules/maglev-engine/src/MaglevEngine.types.ts');
 const bridge = read('modules/maglev-engine/src/MaglevNativeBridge.ts');
 const mock = read('modules/maglev-engine/src/MaglevMockEngine.ts');
 const streamlinkLive = read(`${KT}/videosites/StreamlinkLiveTest.kt`);
+const addDownload = read('app/add-download.tsx');
 const ctx = read('context/EngineContext.tsx');
 const pkg = JSON.parse(read('package.json'));
 
@@ -101,7 +102,8 @@ check('TS types and calls are present', () => {
 check('BIGO HLS plugin streams adapt to the existing recorder HLS contract', () => {
   assert(/is_bigo_hls = any\(cls\.__name__ == "BigoHLSStream" for cls in type\(selected\).__mro__\)/.test(streamlinkLive), 'BigoHLSStream protocol metadata must be retained without changing Streamlink');
   assert(/is_hls = isinstance\(selected, HLSStream\)/.test(streamlinkLive), 'HLS subclasses such as BigoHLSStream must use the HLS path');
-  assert(/streamProtocol.*bigo-hls/.test(streamlinkLive), 'BIGO HLS must remain distinguishable to the caller');
+  assert(/streamProtocol.*bigo-hls/.test(streamlinkLive) && /"streamProtocol" to json\.optString/.test(streamlinkLive), 'BIGO HLS protocol metadata must reach the caller');
+  assert(/resolved\.streamProtocol === 'bigo-hls'/.test(addDownload) && /bigoLiveNeedsStreamlinkReader/.test(addDownload), 'raw BIGO playlists must not bypass Streamlink segment decryption');
   assert(/result\["streamUrl"\] = selected\.url/.test(streamlinkLive) && /result\["headers"\] = dict\(prepared\.headers\)/.test(streamlinkLive), 'the resolved playlist URL and prepared request headers must be preserved');
 });
 
