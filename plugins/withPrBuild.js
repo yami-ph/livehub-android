@@ -1,6 +1,6 @@
 // Expo config plugin: pull request and branch builds install next to the real app instead of over it.
 //
-// With MAGLEV_APP_VARIANT=pr at prebuild time, the application id becomes com.maglev.pr and the launcher shows
+// With MAGLEV_APP_VARIANT=pr at prebuild time, the application id becomes com.livehub.android.pr and the launcher shows
 // "Maglev PR". Without it (local builds, F-Droid, releases) nothing changes.
 //
 // Only the application id changes, through applicationIdSuffix. The Kotlin namespace stays com.maglev, so class names
