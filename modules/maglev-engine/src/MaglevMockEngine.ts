@@ -77,6 +77,10 @@ import type {
   CookiesFileInfo,
   VideoQueue,
   VideoJob,
+  PythonRuntimeProbeResult,
+  StreamlinkRuntimeProbeResult,
+  StreamlinkNativeImportProbeResult,
+  StreamlinkLiveTestResult,
   StreamlinkLiveResolveResult,
 } from './MaglevEngine.types.ts';
 import { HEALTH_TAGS, LINK_QUEUE_MAX_ENTRIES, subtitleError } from './MaglevEngine.types.ts';
@@ -1095,6 +1099,18 @@ export class MaglevMockEngine implements MaglevEngineApi {
   /** Dev and web only. The simulator can't read video pages, so it says so instead of inventing qualities. */
   public videoSitesResolve(_url: string, _readId?: string, _fresh?: boolean, _signIn?: SignInMode): Promise<EngineResult<{ json: string; readAt?: number; signIn: SignInUse }>> {
     return Promise.resolve({ ok: false, code: 'VIDEO_SITES_UNAVAILABLE', debugMessage: "Video sites aren't available in this build." });
+  }
+  public pythonRuntimeProbe(): Promise<PythonRuntimeProbeResult> {
+    return Promise.resolve({ ok: false, stage: 'unavailable', message: 'Python runtime diagnostics are not available in the simulator.' });
+  }
+  public streamlinkRuntimeProbe(): Promise<StreamlinkRuntimeProbeResult> {
+    return Promise.resolve({ ok: false, stage: 'unavailable', message: 'Streamlink runtime diagnostics are not available in the simulator.' });
+  }
+  public streamlinkNativeImportProbe(): Promise<StreamlinkNativeImportProbeResult> {
+    return Promise.resolve({ ok: false, stage: 'unavailable', message: 'Native dependency diagnostics are not available in the simulator.' });
+  }
+  public streamlinkLiveTest(_url: string): Promise<StreamlinkLiveTestResult> {
+    return Promise.resolve({ ok: false, stage: 'unavailable', message: 'Streamlink live URL tests are not available in the simulator.' });
   }
   public streamlinkLiveResolve(_url: string): Promise<StreamlinkLiveResolveResult> {
     return Promise.resolve({ ok: false, stage: 'unavailable', message: 'Streamlink live recording is not available in the simulator.' });
