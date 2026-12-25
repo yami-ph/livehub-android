@@ -2105,6 +2105,8 @@ export interface StreamlinkLiveResolveResult extends StreamlinkLiveTestResult {
   streamUrl?: string;
   /** The resolved transport: HTTPStream is a direct file URL; HLSStream is a live media/master playlist. */
   streamKind?: 'http' | 'hls';
+  /** BIGO uses a custom HLS segment parser; callers must not bypass it with a raw playlist URL. */
+  streamProtocol?: 'http' | 'hls' | 'bigo-hls';
   headers?: Record<string, string>;
 }
 
