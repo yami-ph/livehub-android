@@ -42,9 +42,9 @@ android {
 const HOOKS_META = 'com.maglev.engine.PR_DEBUG_HOOKS';
 const LEVEL_META = 'com.maglev.engine.PR_DEBUG_LEVEL';
 const DUMP_RECEIVER = 'com.maglev.engine.debug.DebugDumpReceiver';
-const DUMP_ACTION = 'com.maglev.pr.DEBUG_DUMP';
+const DUMP_ACTION = 'com.livehub.android.pr.DEBUG_DUMP';
 const ACTION_RECEIVER = 'com.maglev.engine.debug.DebugActionReceiver';
-const DEBUG_ACTION = 'com.maglev.pr.DEBUG_ACTION';
+const DEBUG_ACTION = 'com.livehub.android.pr.DEBUG_ACTION';
 /** Every debug receiver: [class, broadcast action]. They share one gate, so they are added and removed together. */
 const DEBUG_RECEIVERS = [
   [DUMP_RECEIVER, DUMP_ACTION],
