@@ -13,7 +13,7 @@ android {
 const once = applyAbiSplits(sample);
 assert(/splits\s*\{\s*abi\s*\{/.test(once), 'splits block missing');
 assert(once.includes('universalApk true'), 'universalApk missing');
-// One ABI (com.maglev.pr builds): no universal APK, which would only repeat the arm64 APK under digit 0.
+// One ABI (com.livehub.android.pr builds): no universal APK, which would only repeat the arm64 APK under digit 0.
 const arm64Only = applyAbiSplits(sample, ['arm64-v8a']);
 assert(arm64Only.includes('universalApk false'), 'a one-ABI build must not make a universal APK');
 assert(arm64Only.includes('include "arm64-v8a"'), 'a one-ABI build includes its ABI');
@@ -97,7 +97,7 @@ const l1 = applyPrDebugHooks(manifestOf());
 assert.deepStrictEqual(names(l1, 'meta-data'), ['other', 'com.maglev.engine.PR_DEBUG_HOOKS']);
 assert.deepStrictEqual(names(l1, 'receiver'), ['com.maglev.engine.debug.DebugDumpReceiver', 'com.maglev.engine.debug.DebugActionReceiver']);
 // Both receivers are shell-only (DUMP) and carry their own broadcast action; the action receiver never lacks the lock.
-for (const [cls, act] of [['DebugDumpReceiver', 'com.livehub.android.pr.DEBUG_DUMP'], ['DebugActionReceiver', 'com.maglev.pr.DEBUG_ACTION']]) {
+for (const [cls, act] of [['DebugDumpReceiver', 'com.livehub.android.pr.DEBUG_DUMP'], ['DebugActionReceiver', 'com.livehub.android.pr.DEBUG_ACTION']]) {
   const r = l1.manifest.application[0].receiver.find((x) => x.$['android:name'].endsWith(cls));
   assert.strictEqual(r.$['android:permission'], 'android.permission.DUMP', cls + ' needs the DUMP permission');
   assert.strictEqual(r['intent-filter'][0].action[0].$['android:name'], act);
