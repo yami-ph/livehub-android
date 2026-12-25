@@ -72,6 +72,9 @@ pub struct DlRecord {
     pub stats: Option<StatsTag>,
     /// Set for an HLS or DASH download: ids and counts, nothing secret.
     pub stream: Option<StreamRec>,
+    /// True for live recordings even when the transport is a direct HTTP response.
+    #[serde(default)]
+    pub live_recording: bool,
     /// All bytes of a stream with separate video and audio parts (or a single file waiting for audio extraction or an
     /// MP4 rewrap) are in.
     pub mux_needed: bool,
@@ -187,6 +190,7 @@ impl Default for DlRecord {
             sound: None,
             stats: None,
             stream: None,
+            live_recording: false,
             mux_needed: false,
             remux_to_mp4: false,
             ts_fallback: None,

@@ -80,6 +80,19 @@ tasks.matching { it.name ==~ /merge(Debug|Release)NativeLibs/ }.configureEach { 
 }
 `;
 
+// A standalone APK cannot depend on Metro. React Native defaults to treating "debug" as
+// debuggable and therefore skips JS/assets bundling. Empty this list so assembleDebug embeds
+// assets/index.android.bundle just like a distributable build.
+const STANDALONE_BUNDLE_MARKER = '// livehub-standalone-debug-bundle';
+function applyStandaloneBundle(src) {
+  if (src.includes(STANDALONE_BUNDLE_MARKER)) return src;
+  const m = /^react\s*\{\s*$/m.exec(src);
+  if (!m) throw new Error('withSizeReduction: could not find \`react {\` block in app/build.gradle');
+  const at = m.index + m[0].length;
+  const block = ['','    ' + STANDALONE_BUNDLE_MARKER,'    debuggableVariants = []',''].join('\n');
+  return src.slice(0, at) + block + src.slice(at);
+}
+
 /** Pure transform for app/build.gradle text: slim the bundled Python runtime. Idempotent. */
 function applySlimPython(src, script) {
   if (src.includes(SLIM_MARKER)) return src;
@@ -110,6 +123,7 @@ function withSizeReduction(config) {
   });
   config = withAppBuildGradle(config, (c) => {
     c.modResults.contents = applyPackagingExcludes(c.modResults.contents);
+    c.modResults.contents = applyStandaloneBundle(c.modResults.contents);
     c.modResults.contents = applySlimPython(
       c.modResults.contents,
       path.join(c.modRequest.projectRoot, 'scripts', 'slim-python-runtime.py'),
@@ -132,4 +146,5 @@ module.exports = withSizeReduction;
 module.exports.applySizeProperties = applySizeProperties;
 module.exports.applyKeepRules = applyKeepRules;
 module.exports.applyPackagingExcludes = applyPackagingExcludes;
+module.exports.applyStandaloneBundle = applyStandaloneBundle;
 module.exports.applySlimPython = applySlimPython;

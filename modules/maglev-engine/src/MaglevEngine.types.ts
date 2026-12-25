@@ -874,6 +874,10 @@ export interface DownloadSnapshot {
   fromRead?: boolean;
   /** Saves sound only (set by the video-site screens and jobs). Absent on downloads from before the field. */
   sound?: boolean;
+  /** True for live recordings regardless of whether Streamlink resolved them as HLS or direct HTTP. */
+  liveRecording?: boolean;
+  /** Rewrap a direct Streamlink MPEG-TS recording into MP4 when the live recording is stopped. */
+  remuxLiveToMp4?: boolean;
   /** Bytes, or null while the server has not said. */
   size: number | null;
   downloaded: number;
@@ -1069,6 +1073,8 @@ export type StreamKind = 'hls' | 'dash';
 
 export interface DownloadStream {
   kind: StreamKind | 'parts';
+  /** True for an active live HLS recording; exposes the graceful Stop recording action. */
+  live?: boolean;
   segmentsDone: number;
   segmentsTotal: number;
 }
@@ -1078,6 +1084,8 @@ export interface StreamSelection {
   kind: StreamKind;
   variantId: string;
   audioId?: string | null;
+  /** True only when the selected HLS media playlist is a rolling live playlist. */
+  live?: boolean;
 }
 
 export interface StreamVariant {
@@ -1168,6 +1176,12 @@ export interface DownloadOptions {
   stats?: StatsTag;
   /** Save an HLS or DASH stream. The link is the playlist. */
   stream?: StreamSelection;
+  /** Marks a direct HTTP response as a live recording, so Pause/Stop and append-on-resume use the live lifecycle. */
+  liveRecording?: boolean;
+  /** Rewrap a direct MPEG-TS livestream recording into MP4 when the recording stops. */
+  remuxLiveToMp4?: boolean;
+  /** Relative platform/username folder for a Streamlink livestream, e.g. `TikTok/username`. */
+  subfolder?: string;
   /**
    * A video file and an audio file from a video site, joined at the end. The link passed to
    * `addDownload` is the video file's. `size` is set only when the site states it exactly. Not with `stream`.
@@ -1708,6 +1722,16 @@ export interface MaglevEngineApi {
   signInRemoveCookies(): Promise<EngineResult<{}>>;
   /** True when private browser views get their own profile (private cookies never reach the normal jar). */
   browserPrivateIsolation(): Promise<EngineResult<{ profiles: boolean }>>;
+  /** Read-only CPython and bundled yt-dlp runtime diagnostic, exposed in Settings > Video sites. Streamlink installation/checking is not part of this probe. */
+  pythonRuntimeProbe(): Promise<PythonRuntimeProbeResult>;
+  /** Read-only Streamlink package/dependency check and latest stable PyPI version comparison. */
+  streamlinkRuntimeProbe(): Promise<StreamlinkRuntimeProbeResult>;
+  /** Test native extensions against existing embedded CPython without installing them. */
+  streamlinkNativeImportProbe(): Promise<StreamlinkNativeImportProbeResult>;
+  /** Resolve a pasted BIGO/TikTok live-room URL and list qualities without recording. */
+  streamlinkLiveTest(url: string): Promise<StreamlinkLiveTestResult>;
+  /** Resolve the Best HTTPStream or HLSStream URL and request headers for the native download queue. */
+  streamlinkLiveResolve(url: string): Promise<StreamlinkLiveResolveResult>;
   /** The yt-dlp version the app downloaded itself, or null while the bundled one is in use. */
   videoSitesVersion(): Promise<string | null>;
   /** The yt-dlp version in use (null while the bundled one is) and when it was last checked (epoch ms, null if never). */
@@ -1717,6 +1741,8 @@ export interface MaglevEngineApi {
   /** Downloads the newest yt-dlp. `failed` is a normal answer (no network), not an error. */
   videoSitesUpdate(): Promise<EngineResult<{ status: 'updated' | 'current' | 'failed'; version: string | null }>>;
   pauseDownload(id: string): Promise<EngineResult>;
+  /** Gracefully stops an active live stream recording and finalizes its saved segments. INVALID_STATE for other downloads. */
+  stopLiveRecording(id: string): Promise<EngineResult>;
   resumeDownload(id: string): Promise<ResumeResult>;
   /** The same for a link download. */
   resumeDownloadAnyway(id: string): Promise<ResumeResult>;
@@ -2034,6 +2060,54 @@ export interface VideoQueue {
   folder?: string | null;
   /** The playlist's own folder, so a plain Try again keeps saving into it. */
   subfolder?: string | null;
+}
+
+export interface PythonRuntimeProbeResult {
+  ok: boolean;
+  stage?: string;
+  message?: string;
+  python?: string;
+  ytDlp?: { ok: boolean; version?: string; stderr?: string; error?: string };
+  pythonHome?: string;
+  pythonPath?: string;
+  exitCode?: number;
+  output?: string;
+}
+
+export interface StreamlinkNativeImportProbeResult {
+  ok: boolean; stage?: string; message?: string; abi?: string; python?: string;
+  modules?: Record<string, { ok: boolean; path?: string; error?: string }>;
+  ytDlpBaseline?: { ok: boolean; version?: string; error?: string };
+  probePath?: string; exitCode?: number; output?: string;
+}
+
+export interface StreamlinkRuntimeProbeResult {
+  ok: boolean; stage?: string; message?: string; python?: string;
+  installedVersion?: string | null; latestVersion?: string | null;
+  updateAvailable?: boolean | null; updateError?: string | null;
+  dependencies?: Record<string, { ok: boolean; error?: string }>;
+  pythonHome?: string; exitCode?: number; output?: string;
+}
+
+export interface StreamlinkSmokeTestResult {
+  ok: boolean; stage?: string; message?: string; abi?: string; python?: string;
+  streamType?: string; bytes?: number; expectedBytes?: number; sha256?: string;
+  output?: string;
+}
+
+export interface StreamlinkLiveTestResult {
+  ok: boolean; stage?: string; message?: string; platform?: 'BIGO' | 'TikTok';
+  abi?: string; python?: string; streamType?: string; qualities?: string[];
+  errorType?: string; output?: string;
+}
+
+export interface StreamlinkLiveResolveResult extends StreamlinkLiveTestResult {
+  streamUrl?: string;
+  /** The resolved transport: HTTPStream is a direct file URL; HLSStream is a live media/master playlist. */
+  streamKind?: 'http' | 'hls';
+  /** BIGO uses a custom HLS segment parser; callers must not bypass it with a raw playlist URL. */
+  streamProtocol?: 'http' | 'hls' | 'bigo-hls';
+  headers?: Record<string, string>;
 }
 
 export interface VideoJob {

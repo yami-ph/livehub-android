@@ -38,6 +38,9 @@ const muxer = stripKotlinComments(read(`${KT}/storage/StreamMuxer.kt`));
 const types = read('modules/maglev-engine/src/MaglevEngine.types.ts');
 const bridge = read('modules/maglev-engine/src/MaglevNativeBridge.ts');
 const mock = read('modules/maglev-engine/src/MaglevMockEngine.ts');
+const streamlinkLive = read(`${KT}/videosites/StreamlinkLiveTest.kt`);
+const hlsParser = read('native/maglev-core/src/http_dl/stream/hls.rs');
+const streamRun = read('native/maglev-core/src/http_dl/driver/stream_run.rs');
 const ctx = read('context/EngineContext.tsx');
 const pkg = JSON.parse(read('package.json'));
 
@@ -95,6 +98,15 @@ check('TS types and calls are present', () => {
   for (const f of ['estBytes', 'durationSec', 'audioTracks', 'variantId', 'segmentsDone', 'segmentsTotal']) {
     assert(types.includes(f), `${f} missing in the TS types`);
   }
+});
+
+check('BIGO HLS plugin streams adapt to the existing recorder HLS contract', () => {
+  assert(/is_bigo_hls = any\(cls\.__name__ == "BigoHLSStream" for cls in type\(selected\).__mro__\)/.test(streamlinkLive), 'BigoHLSStream protocol metadata must be retained without changing Streamlink');
+  assert(/is_hls = isinstance\(selected, HLSStream\)/.test(streamlinkLive), 'HLS subclasses such as BigoHLSStream must use the HLS path');
+  assert(/streamProtocol.*bigo-hls/.test(streamlinkLive) && /"streamProtocol" to json\.optString/.test(streamlinkLive), 'BIGO HLS protocol metadata must reach the caller');
+  assert(/strip_prefix\("#EXT-X-BIGO-WEB-PROTECTION:"\)/.test(hlsParser) && /bigo_seed = attr\(&parse_attrs\(rest\), "SEED"\)/.test(hlsParser), 'native HLS parsing must read BIGO segment seeds');
+  assert(/if let Some\(seed\) = bigo_seed/.test(streamRun) && /decrypt_bigo_packets\(&mut bytes, seed\)/.test(streamRun), 'native HLS fetching must decrypt BIGO TS packets');
+  assert(/result\["streamUrl"\] = selected\.url/.test(streamlinkLive) && /result\["headers"\] = dict\(prepared\.headers\)/.test(streamlinkLive), 'the resolved playlist URL and prepared request headers must be preserved');
 });
 
 check('the mock engine never invents streams (AGENTS 4.1)', () => {
@@ -181,6 +193,18 @@ check('segments go through the shared download rules', () => {
     assert(run.includes(needle), `${needle} must be used by the stream transfer`);
   }
   assert(/404 \| 410 =>/.test(run) && /Event::Auth/.test(run), '404/410 on a segment asks for a new link');
+});
+
+check('direct HTTP live recordings share the native live lifecycle', () => {
+  const driver = readRustModule('native/maglev-core/src/http_dl/driver.rs');
+  const actions = read('native/maglev-core/src/http_dl/driver/actions.rs');
+  const transfer = read('native/maglev-core/src/http_dl/driver/transfer.rs');
+  assert(/pub live_recording: bool/.test(read('native/maglev-core/src/http_dl/driver/options.rs')), 'native add option');
+  assert(/#\[serde\(default\)\]\s*pub live_recording: bool/.test(driver), 'persisted record marker');
+  assert(/"live_recording": r\.live_recording/.test(actions), 'snapshot marker');
+  assert(/rec\.live_recording \|\| rec\.stream/.test(actions), 'native Stop accepts both transports');
+  assert(/if !rec\.live_recording \{/.test(transfer) && /Reply::Body \{ offset: held, total: None \}/.test(transfer), 'direct HTTP reconnect appends at the held offset');
+  assert(/self\.stream_body_with_base\(&id, resp, &file, offset, None/.test(transfer), 'live HTTP body uses append offset');
 });
 
 check('the snapshot carries stream and the mux layout', () => {

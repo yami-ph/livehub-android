@@ -773,6 +773,12 @@ fn persisted_page_url(url: &str) -> Option<String> {
 /// Writes the resume record of a download that stops now: one offset, or the offsets of every segment when it runs
 /// over several connections.
 fn write_record_sidecar(rec: &DlRecord, live: &Live) {
+    // HLS/DASH stream runners own their richer sidecar (including live media sequence checkpoints).
+    // Replacing it with this generic byte-offset record on pause or shutdown loses that checkpoint
+    // and makes the next live resume truncate the already downloaded stream to zero.
+    if rec.stream.is_some() {
+        return;
+    }
     if !(can_resume(rec.resumable, rec.validator.as_deref(), rec.size) && !rec.name.is_empty()) {
         return;
     }
@@ -1627,13 +1633,14 @@ impl Downloads {
                     r.requested_name.clone(),
                     r.sort_category.clone(),
                     r.extract_audio,
+                    r.live_recording,
                     r.stream.is_some(),
                     r.sort_folders.clone(),
                     r.subfolder.clone(),
                 )
             })
         });
-        let Some((base, req_name, sort_cat, extract_audio, is_stream, frozen, sub)) = snap else {
+        let Some((base, req_name, sort_cat, extract_audio, is_live_recording, is_stream, frozen, sub)) = snap else {
             return Ok(());
         };
         let effective_name = req_name.as_deref().unwrap_or(probed_name);
@@ -1643,6 +1650,7 @@ impl Downloads {
             Some(effective_name),
             content_type,
             extract_audio,
+            is_live_recording,
             is_stream,
         );
         if type_folder.is_some() || sub.is_some() {

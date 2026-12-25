@@ -19,7 +19,7 @@ export interface RenameTypeFolderSheetProps {
   onSave: (id: SortCategoryId, name: string) => void;
 }
 
-/** Sheet to rename one Sort-by-type folder, checking non-empty and uniqueness across all seven. */
+/** Sheet to rename one Sort-by-type folder, checking non-empty and uniqueness across all eight. */
 export function RenameTypeFolderSheet({
   visible,
   categoryId,

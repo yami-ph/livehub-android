@@ -115,13 +115,17 @@ pub(super) fn delete_partial(rec: &DlRecord) {
     remove_stream_parts(&folder, &rec.name);
 }
 
-/// `Remove`: the sidecar always goes. The part file (or, for a finished download, the file) goes when asked.
+/// `Remove`: keep the resume sidecar with a kept partial file; remove both when the user deletes the file.
 pub(super) fn delete_files(rec: &DlRecord, delete: bool, was_finished: bool) {
     if rec.name.is_empty() {
         return;
     }
     let folder = PathBuf::from(&rec.folder);
-    let _ = std::fs::remove_file(sidecar_path(&folder, &rec.name));
+    // Ordinary downloads discard resume metadata on removal. A live stream's sidecar is
+    // the checkpoint needed to resume a kept `.part` file safely.
+    if delete || rec.stream.is_none() {
+        let _ = std::fs::remove_file(sidecar_path(&folder, &rec.name));
+    }
     if delete && !was_finished {
         remove_stream_parts(&folder, &rec.name);
     }

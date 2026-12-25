@@ -18,6 +18,7 @@ import com.maglev.engine.browser.WebViewSupport
 import com.maglev.engine.debrid.debridFunctions
 import com.maglev.engine.feeds.FeedScheduler
 import com.maglev.engine.network.NetworkWatcher
+import com.maglev.engine.videosites.StreamlinkSmokeTest
 import com.maglev.engine.permissions.PermissionHelper
 import com.maglev.engine.schedule.ScheduleManager
 import com.maglev.engine.share.TrustedShare
@@ -37,6 +38,10 @@ import com.maglev.engine.update.UpdateAudit
 import com.maglev.engine.update.UpdatePicker
 import com.maglev.engine.update.UpdateStore
 import com.maglev.engine.videosites.VideoSites
+import com.maglev.engine.videosites.PythonRuntimeProbe
+import com.maglev.engine.videosites.StreamlinkRuntimeProbe
+import com.maglev.engine.videosites.StreamlinkNativeImportProbe
+import com.maglev.engine.videosites.StreamlinkLiveTest
 import com.maglev.engine.videosites.signin.SignInCodes
 import com.maglev.engine.videosites.signin.SignInCookies
 import com.maglev.engine.videosites.signin.SignInException
@@ -360,6 +365,9 @@ class MaglevEngineModule : Module() {
         }
         AsyncFunction("pauseDownload") { id: String, promise: Promise ->
             engine(promise) { EngineHost.pauseDownload(id) }
+        }
+        AsyncFunction("stopLiveRecording") { id: String, promise: Promise ->
+            engine(promise) { EngineHost.stopLiveRecording(id) }
         }
         AsyncFunction("resumeDownload") { id: String, promise: Promise ->
             engine(promise) { EngineHost.resumeDownload(id) }
@@ -1130,6 +1138,31 @@ class MaglevEngineModule : Module() {
     }
 
     private fun ModuleDefinitionBuilder.videoSitesFunctions() {
+
+        // Read-only POC: prove the bundled CPython can run separately while yt-dlp still works.
+        AsyncFunction("pythonRuntimeProbe") { promise: Promise ->
+            videoWork(promise) { PythonRuntimeProbe.run(it) }
+        }
+
+        // Read-only Streamlink package/dependency diagnostic and latest published version check.
+        AsyncFunction("streamlinkRuntimeProbe") { promise: Promise ->
+            videoWork(promise) { StreamlinkRuntimeProbe.run(it) }
+        }
+
+        AsyncFunction("streamlinkNativeImportProbe") { promise: Promise ->
+            videoWork(promise) { StreamlinkNativeImportProbe.run(it) }
+        }
+
+        // Reads a deterministic loopback HLS fixture through Streamlink; no external account or stream is used.
+        AsyncFunction("streamlinkSmokeTest") { promise: Promise ->
+            videoWork(promise) { StreamlinkSmokeTest.run(it) }
+        }
+        AsyncFunction("streamlinkLiveTest") { url: String, promise: Promise ->
+            videoWork(promise) { StreamlinkLiveTest.run(it, url) }
+        }
+        AsyncFunction("streamlinkLiveResolve") { url: String, promise: Promise ->
+            videoWork(promise) { StreamlinkLiveTest.resolve(it, url) }
+        }
 
         // The page's video files as trimmed yt-dlp JSON text: `{ ok: true, json }`. Errors: SITE_NOT_SUPPORTED,
         // SITE_NEEDS_LOGIN, SITE_FAILED, VIDEO_SITES_UNAVAILABLE. Starts the library on the first call, off the main thread.

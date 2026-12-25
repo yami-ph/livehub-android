@@ -50,6 +50,56 @@ pub enum Doc {
     Media(MediaPlan),
 }
 
+/// One parsed live media-playlist snapshot. The media sequence is the stable identity of its first segment;
+/// callers use it to ignore segments already written when a sliding playlist is polled again.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LiveMediaSnapshot {
+    pub media_sequence: u64,
+    pub target_duration_sec: Option<f64>,
+    /// True once the publisher has marked the media playlist complete with `#EXT-X-ENDLIST`.
+    pub end_list: bool,
+    pub plan: MediaPlan,
+}
+
+/// Tracks which media-sequence numbers have already been accepted from successive live snapshots.
+/// A sliding playlist may repeat older segments; those are ignored, while a forward gap is reported so a
+/// recorder can stop rather than silently produce an incomplete file.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LiveSequenceTracker {
+    next_sequence: Option<u64>,
+}
+
+impl LiveSequenceTracker {
+    /// Restores the next media sequence from a live recording's sidecar. This is absent for a new recording and for older sidecars; in those cases the first snapshot establishes the start.
+    pub fn from_next_sequence(next_sequence: Option<u64>) -> Self {
+        Self { next_sequence }
+    }
+
+    /// Accepts the not-yet-seen tail of a snapshot in playlist order. The first snapshot may begin at any sequence.
+    pub fn accept(&mut self, snapshot: &LiveMediaSnapshot) -> Result<Vec<(u64, Segment)>, StreamError> {
+        let first = snapshot.media_sequence;
+        let mut accepted = Vec::new();
+        // An empty playlist has no media identity to checkpoint yet. Do not pin the tracker to the
+        // default sequence (often zero) before the publisher announces its first actual segment.
+        if self.next_sequence.is_none() && snapshot.plan.segments.is_empty() {
+            return Ok(accepted);
+        }
+        let mut expected = self.next_sequence.unwrap_or(first);
+        for (index, segment) in snapshot.plan.segments.iter().enumerate() {
+            let sequence = first.checked_add(index as u64).ok_or(StreamError::Unsupported)?;
+            if sequence < expected { continue; }
+            if sequence > expected { return Err(StreamError::Live); }
+            accepted.push((sequence, segment.clone()));
+            expected = expected.checked_add(1).ok_or(StreamError::Unsupported)?;
+        }
+        if self.next_sequence.is_none() || !accepted.is_empty() { self.next_sequence = Some(expected); }
+        Ok(accepted)
+    }
+
+    /// The next media sequence expected from a later snapshot.
+    pub fn next_sequence(&self) -> Option<u64> { self.next_sequence }
+}
+
 /// `KEY=value,KEY="quoted, value"` into upper-case keys and unquoted values. A comma inside quotes stays.
 pub fn parse_attrs(s: &str) -> Vec<(String, String)> {
     let b: Vec<char> = s.chars().collect();
@@ -162,6 +212,41 @@ fn data_lines(text: &str) -> Vec<&str> {
     text.trim_start_matches('\u{feff}').lines().map(str::trim).filter(|l| !l.is_empty()).collect()
 }
 
+/// Parses one snapshot of a live media playlist. Unlike `parse`, this accepts a playlist without ENDLIST.
+/// The returned segments are only those visible in this snapshot; callers must poll again and deduplicate them.
+/// This parser does not itself implement continuous recording.
+pub fn parse_live_snapshot(text: &str, base: &str) -> Result<LiveMediaSnapshot, StreamError> {
+    let lines = data_lines(text);
+    if lines.first().map(|l| l.starts_with("#EXTM3U")) != Some(true)
+        || lines.iter().any(|l| l.starts_with("#EXT-X-STREAM-INF"))
+    {
+        return Err(StreamError::Unsupported);
+    }
+    let media_sequence = lines.iter()
+        .find_map(|l| l.strip_prefix("#EXT-X-MEDIA-SEQUENCE:"))
+        .map(|v| v.trim().parse().map_err(|_| StreamError::Unsupported))
+        .transpose()?
+        .unwrap_or(0);
+    let target_duration_sec = lines.iter()
+        .find_map(|l| l.strip_prefix("#EXT-X-TARGETDURATION:"))
+        .map(|v| {
+            let seconds = v.trim().parse::<f64>().map_err(|_| StreamError::Unsupported)?;
+            if !seconds.is_finite() || seconds <= 0.0 {
+                return Err(StreamError::Unsupported);
+            }
+            Ok(seconds)
+        })
+        .transpose()?;
+    let end_list = lines.iter().any(|l| l.starts_with("#EXT-X-ENDLIST"));
+    let plan = parse_media(&lines, base, true)?;
+    Ok(LiveMediaSnapshot { media_sequence, target_duration_sec, end_list, plan })
+}
+
+/// Parses one snapshot of a live media playlist, without exposing its sequence metadata.
+pub fn parse_live_media(text: &str, base: &str) -> Result<MediaPlan, StreamError> {
+    Ok(parse_live_snapshot(text, base)?.plan)
+}
+
 /// Reads a master or a media playlist. `base` is the playlist's own (final) link; every other link is resolved
 /// against it.
 pub fn parse(text: &str, base: &str) -> Result<Doc, StreamError> {
@@ -172,7 +257,7 @@ pub fn parse(text: &str, base: &str) -> Result<Doc, StreamError> {
     if lines.iter().any(|l| l.starts_with("#EXT-X-STREAM-INF")) {
         return parse_master(&lines, base).map(Doc::Master);
     }
-    parse_media(&lines, base).map(Doc::Media)
+    parse_media(&lines, base, false).map(Doc::Media)
 }
 
 fn parse_master(lines: &[&str], base: &str) -> Result<Master, StreamError> {
@@ -235,11 +320,12 @@ fn parse_master(lines: &[&str], base: &str) -> Result<Master, StreamError> {
     Ok(Master { variants, audio })
 }
 
-fn parse_media(lines: &[&str], base: &str) -> Result<MediaPlan, StreamError> {
+fn parse_media(lines: &[&str], base: &str, allow_live: bool) -> Result<MediaPlan, StreamError> {
     let mut media_seq: u64 = 0;
     let mut key: Option<KeyState> = None;
     let mut map: Option<(String, Option<(u64, u64)>, Option<KeyState>)> = None;
     let mut pending_dur = 0.0_f64;
+    let mut bigo_seed: Option<u32> = None;
     let mut pending_range: Option<(u64, Option<u64>)> = None;
     // The resource and end offset of the previous byte range, for a range with no offset.
     let mut last_range_end: Option<(String, u64)> = None;
@@ -254,6 +340,12 @@ fn parse_media(lines: &[&str], base: &str) -> Result<MediaPlan, StreamError> {
         } else if let Some(rest) = l.strip_prefix("#EXT-X-KEY:") {
             key = parse_key(&parse_attrs(rest), base)?;
         } else if let Some(rest) = l.strip_prefix("#EXT-X-MAP:") {
+            // The current live writer emits one initialization segment at the start of the file. It cannot
+            // switch CMAF initialization sections mid-recording yet, so refuse rather than concatenate
+            // incompatible fragments into a file that appears complete.
+            if allow_live && map.is_some() {
+                return Err(StreamError::Unsupported);
+            }
             let attrs = parse_attrs(rest);
             let raw = attr(&attrs, "URI").ok_or(StreamError::Unsupported)?;
             let uri = resolve_url(base, raw).ok_or(StreamError::Unsupported)?;
@@ -265,7 +357,11 @@ fn parse_media(lines: &[&str], base: &str) -> Result<MediaPlan, StreamError> {
                 None => None,
             };
             map = Some((uri, range, key.clone()));
-            map_key_seq = Some(media_seq + segments.len() as u64);
+            map_key_seq = Some(media_seq.checked_add(segments.len() as u64).ok_or(StreamError::Unsupported)?);
+        } else if let Some(rest) = l.strip_prefix("#EXT-X-BIGO-WEB-PROTECTION:") {
+            // Streamlink's BigoHLSSegment decrypts the first 16 bytes of each of the first two TS packets.
+            // The seed applies to subsequent media segments in this playlist.
+            bigo_seed = attr(&parse_attrs(rest), "SEED").and_then(|v| v.parse::<u32>().ok());
         } else if let Some(rest) = l.strip_prefix("#EXTINF:") {
             let d = rest.split(',').next().unwrap_or("").trim();
             pending_dur = d.parse().unwrap_or(0.0);
@@ -275,15 +371,21 @@ fn parse_media(lines: &[&str], base: &str) -> Result<MediaPlan, StreamError> {
             endlist = true;
         } else if l.starts_with("#EXT-X-I-FRAMES-ONLY") {
             return Err(StreamError::Unsupported);
+        } else if l.starts_with("#EXT-X-DISCONTINUITY") && allow_live {
+            // A live recording must not concatenate across a codec/timestamp discontinuity until the
+            // writer can preserve and signal those boundaries in the output container.
+            return Err(StreamError::Unsupported);
+        } else if l.starts_with("#EXT-X-GAP") && allow_live {
+            // A declared missing segment must not be silently fetched or skipped into an apparently complete file.
+            return Err(StreamError::Unsupported);
         } else if l.starts_with('#') {
-            // #EXT-X-DISCONTINUITY, #EXT-X-TARGETDURATION, #EXT-X-VERSION, comments: nothing to do.
-            // TS segments are simply concatenated across a discontinuity.
+            // VOD retains its established behavior for discontinuities. Live parsing rejects them above.
         } else {
             if segments.len() >= MAX_SEGMENTS {
                 return Err(StreamError::Unsupported);
             }
             let url = resolve_url(base, l).ok_or(StreamError::Unsupported)?;
-            let seq = media_seq + segments.len() as u64;
+            let seq = media_seq.checked_add(segments.len() as u64).ok_or(StreamError::Unsupported)?;
             let range = match pending_range.take() {
                 Some((len, Some(off))) => Some((off, len)),
                 Some((len, None)) => match &last_range_end {
@@ -293,7 +395,7 @@ fn parse_media(lines: &[&str], base: &str) -> Result<MediaPlan, StreamError> {
                 None => None,
             };
             if let Some((off, len)) = range {
-                last_range_end = Some((url.clone(), off + len));
+                last_range_end = Some((url.clone(), off.checked_add(len).ok_or(StreamError::Unsupported)?));
             }
             let seg_key = key.as_ref().map(|k| SegKey { uri: k.uri.clone(), iv: k.iv.unwrap_or_else(|| iv_from_sequence(seq)) });
             segments.push(Segment { url, range, key: seg_key, whole_file: false });
@@ -301,10 +403,12 @@ fn parse_media(lines: &[&str], base: &str) -> Result<MediaPlan, StreamError> {
             pending_dur = 0.0;
         }
     }
-    if segments.is_empty() {
+    // A live encoder may publish its playlist before the first media segment is ready. Keep that empty
+    // snapshot pollable; ordinary VOD parsing still rejects an empty playlist.
+    if segments.is_empty() && !allow_live {
         return Err(StreamError::Unsupported);
     }
-    if !endlist {
+    if !endlist && !allow_live {
         return Err(StreamError::Live);
     }
     let init = match map {
@@ -318,7 +422,7 @@ fn parse_media(lines: &[&str], base: &str) -> Result<MediaPlan, StreamError> {
         None => None,
     };
     let fmp4 = init.is_some() || segments.first().map(|s| is_fmp4_name(&s.url)).unwrap_or(false);
-    Ok(MediaPlan { init, segments, duration_sec: duration, fmp4 })
+    Ok(MediaPlan { init, segments, duration_sec: duration, fmp4, bigo_seed })
 }
 
 #[cfg(test)]
@@ -415,6 +519,184 @@ https://other.test/360.m3u8\n";
     fn no_endlist_is_live() {
         let text = "#EXTM3U\n#EXTINF:2,\na.ts\n#EXTINF:2,\nb.ts\n";
         assert_eq!(media(text), Err(StreamError::Live));
+        let snapshot = parse_live_media(text, BASE).unwrap();
+        assert_eq!(snapshot.segments.len(), 2);
+        assert!(!snapshot.fmp4);
+    }
+
+    #[test]
+    fn live_sequence_tracker_deduplicates_overlapping_snapshots_and_detects_gaps() {
+        let first = parse_live_snapshot(
+            "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:900\n#EXTINF:2,\na.ts\n#EXTINF:2,\nb.ts\n",
+            BASE,
+        )
+        .unwrap();
+        let mut tracker = LiveSequenceTracker::default();
+        let accepted = tracker.accept(&first).unwrap();
+        assert_eq!(accepted.iter().map(|(s, _)| *s).collect::<Vec<_>>(), vec![900, 901]);
+        assert_eq!(tracker.next_sequence(), Some(902));
+
+        let overlap = parse_live_snapshot(
+            "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:901\n#EXTINF:2,\nb.ts\n#EXTINF:2,\nc.ts\n",
+            BASE,
+        )
+        .unwrap();
+        let accepted = tracker.accept(&overlap).unwrap();
+        assert_eq!(accepted.iter().map(|(s, _)| *s).collect::<Vec<_>>(), vec![902]);
+        assert_eq!(accepted[0].1.url, "https://cdn.test/v/c.ts");
+
+        let gap = parse_live_snapshot(
+            "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:904\n#EXTINF:2,\ne.ts\n",
+            BASE,
+        )
+        .unwrap();
+        assert!(matches!(tracker.accept(&gap), Err(StreamError::Live)));
+    }
+
+    #[test]
+    fn live_sequence_tracker_restores_its_checkpoint_and_ignores_old_overlap() {
+        let snapshot = parse_live_snapshot(
+            "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:120\n#EXTINF:2,\nold.ts\n#EXTINF:2,\nnew.ts\n",
+            BASE,
+        )
+        .unwrap();
+        let mut tracker = LiveSequenceTracker::from_next_sequence(Some(121));
+        let accepted = tracker.accept(&snapshot).unwrap();
+        assert_eq!(accepted.len(), 1);
+        assert_eq!(accepted[0].0, 121);
+        assert_eq!(accepted[0].1.url, "https://cdn.test/v/new.ts");
+        assert_eq!(tracker.next_sequence(), Some(122));
+    }
+
+    #[test]
+    fn empty_live_snapshots_wait_for_the_first_media_sequence() {
+        let empty = parse_live_snapshot(
+            "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:700\n#EXT-X-TARGETDURATION:4\n",
+            BASE,
+        ).unwrap();
+        let mut tracker = LiveSequenceTracker::default();
+        assert!(tracker.accept(&empty).unwrap().is_empty());
+        assert_eq!(tracker.next_sequence(), None);
+
+        let still_empty = parse_live_snapshot(
+            "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:700\n#EXT-X-TARGETDURATION:4\n",
+            BASE,
+        ).unwrap();
+        assert!(tracker.accept(&still_empty).unwrap().is_empty());
+        assert_eq!(tracker.next_sequence(), None);
+
+        let first_media = parse_live_snapshot(
+            "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:700\n#EXTINF:4,\nfirst.ts\n",
+            BASE,
+        ).unwrap();
+        let accepted = tracker.accept(&first_media).unwrap();
+        assert_eq!(accepted.iter().map(|(seq, _)| *seq).collect::<Vec<_>>(), vec![700]);
+        assert_eq!(tracker.next_sequence(), Some(701));
+    }
+
+    #[test]
+    fn live_snapshot_reports_endlist_and_accepts_an_initially_empty_playlist() {
+        let empty = parse_live_snapshot("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:12\n", BASE).unwrap();
+        assert_eq!(empty.media_sequence, 12);
+        assert_eq!(empty.target_duration_sec, Some(4.0));
+        assert!(!empty.end_list);
+        assert!(empty.plan.segments.is_empty());
+
+        let complete = parse_live_snapshot("#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:12\n#EXTINF:4,\na.ts\n#EXT-X-ENDLIST\n", BASE).unwrap();
+        assert!(complete.end_list);
+        assert_eq!(complete.plan.segments.len(), 1);
+    }
+
+    #[test]
+    fn live_playlist_rejects_sequence_and_byte_range_overflow() {
+        let sequence = r#"#EXTM3U
+#EXT-X-MEDIA-SEQUENCE:18446744073709551615
+#EXTINF:1,
+a.ts
+#EXTINF:1,
+b.ts
+"#;
+        assert_eq!(parse_live_snapshot(sequence, BASE), Err(StreamError::Unsupported));
+
+        let map = r#"#EXTM3U
+#EXT-X-MEDIA-SEQUENCE:18446744073709551615
+#EXTINF:1,
+a.ts
+#EXT-X-MAP:URI="init.mp4"
+"#;
+        assert_eq!(parse_live_snapshot(map, BASE), Err(StreamError::Unsupported));
+
+        let range = r#"#EXTM3U
+#EXTINF:1,
+#EXT-X-BYTERANGE:1@18446744073709551615
+f.mp4
+"#;
+        assert_eq!(parse_live_snapshot(range, BASE), Err(StreamError::Unsupported));
+    }
+
+    #[test]
+    fn live_snapshot_rejects_invalid_target_durations() {
+        for value in ["0", "-1", "NaN", "inf", "not-a-number"] {
+            let text = format!("#EXTM3U\n#EXT-X-TARGETDURATION:{value}\n#EXTINF:1,\na.ts\n");
+            assert_eq!(parse_live_snapshot(&text, BASE), Err(StreamError::Unsupported), "{value}");
+        }
+    }
+
+    #[test]
+    fn live_snapshot_rejects_declared_gap_segments() {
+        let text = "#EXTM3U\n#EXTINF:2,\na.ts\n#EXT-X-GAP\n#EXTINF:2,\nb.ts\n";
+        assert_eq!(parse_live_snapshot(text, BASE), Err(StreamError::Unsupported));
+    }
+
+    #[test]
+    fn live_snapshot_rejects_discontinuities_but_vod_behavior_is_unchanged() {
+        let text = "#EXTM3U\n#EXTINF:2,\na.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:2,\nb.ts\n";
+        assert_eq!(parse_live_snapshot(text, BASE), Err(StreamError::Unsupported));
+        let vod = format!("{text}#EXT-X-ENDLIST");
+        assert_eq!(media(&vod).unwrap().segments.len(), 2);
+    }
+
+    #[test]
+    fn live_snapshot_rejects_initialization_map_changes() {
+        let text = "#EXTM3U\n#EXT-X-MAP:URI=\"init-a.mp4\"\n#EXTINF:2,\na.m4s\n#EXT-X-MAP:URI=\"init-b.mp4\"\n#EXTINF:2,\nb.m4s\n";
+        assert_eq!(parse_live_snapshot(text, BASE), Err(StreamError::Unsupported));
+        // A single initialization section remains supported.
+        let single = "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:2,\na.m4s\n";
+        assert!(parse_live_snapshot(single, BASE).unwrap().plan.init.is_some());
+    }
+
+    #[test]
+    fn live_snapshot_exposes_media_sequence_and_target_duration() {
+        let text = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:900\n#EXTINF:5.5,\nseg900.ts\n#EXTINF:5.5,\nseg901.ts\n";
+        let snapshot = parse_live_snapshot(text, BASE).unwrap();
+        assert_eq!(snapshot.media_sequence, 900);
+        assert_eq!(snapshot.target_duration_sec, Some(6.0));
+        assert_eq!(snapshot.plan.segments.len(), 2);
+        assert_eq!(snapshot.plan.segments[1].url, "https://cdn.test/v/seg901.ts");
+    }
+
+    #[test]
+    fn live_snapshot_reads_bigo_web_protection_seed() {
+        let text = "#EXTM3U\n#EXT-X-BIGO-WEB-PROTECTION:SEED=123456789\n#EXTINF:5,\nseg.ts\n";
+        let snapshot = parse_live_snapshot(text, BASE).unwrap();
+        assert_eq!(snapshot.plan.bigo_seed, Some(123456789));
+        assert_eq!(snapshot.plan.segments.len(), 1);
+    }
+
+    #[test]
+    fn live_snapshot_resolves_urls_and_preserves_aes_keys() {
+        let text = "#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:41\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n#EXTINF:3,\nseg41.ts\n#EXTINF:3,\nseg42.ts\n";
+        let snapshot = parse_live_media(text, BASE).unwrap();
+        assert_eq!(snapshot.segments.len(), 2);
+        assert_eq!(snapshot.segments[0].url, "https://cdn.test/v/seg41.ts");
+        assert_eq!(snapshot.segments[0].key.as_ref().unwrap().iv, iv_from_sequence(41));
+        assert_eq!(snapshot.segments[1].key.as_ref().unwrap().iv, iv_from_sequence(42));
+    }
+
+    #[test]
+    fn live_snapshot_does_not_accept_master_playlist() {
+        let text = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nvariant.m3u8\n";
+        assert_eq!(parse_live_media(text, BASE), Err(StreamError::Unsupported));
     }
 
     #[test]

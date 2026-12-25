@@ -32,6 +32,8 @@ async function main() {
   const modKt = read('modules/maglev-engine/android/src/main/java/com/maglev/engine/MaglevEngineModule.kt');
   const typesTs = read('modules/maglev-engine/src/MaglevEngine.types.ts');
   const bridgeTs = read('modules/maglev-engine/src/MaglevNativeBridge.ts');
+  const engineHost = read('modules/maglev-engine/android/src/main/java/com/maglev/engine/EngineHost.kt');
+  const addDownload = read('app/add-download.tsx');
 
   check('engine-boundary documents sortPreview and nativeSortPreview', boundary.includes('`sortPreview(') && boundary.includes('`nativeSortPreview`'));
   check('lib.rs registers pure sort module', /\bpub mod sort;/.test(libRs));
@@ -118,6 +120,14 @@ async function main() {
   check('a new install starts with Sort by type on', DEFAULT_SETTINGS.storage.sortByType.enabled === true);
   check('settings saved by 1.2 load it off', migrateSettings({ version: 1, settings: { storage: {} } }).storage.sortByType.enabled === false);
   check('a saved choice of on stays on', migrateSettings({ settings: { storage: { sortByType: { enabled: true } } } }).storage.sortByType.enabled === true);
+  const { SORT_CATEGORY_IDS } = await import('../modules/maglev-engine/src/sortFolders.ts');
+  check('Livestream is a configurable eighth category', DEFAULT_SETTINGS.storage.sortByType.folders.livestream === 'Livestream' && SORT_CATEGORY_IDS.includes('livestream'));
+  check('native category is explicit, not inferred from extensions', sortRs.includes('Livestream') && sortRs.includes('"livestream"'));
+  check('Android storage labels and health probes include Livestream', (engineHost.match(/"livestream" to "Livestream"/g) || []).length === 2);
+  check('Streamlink Add preview shows Livestream, not the .ts Videos guess', addDownload.includes('previewFolder: streamlinkLive ? sortFolders.livestream : previewFolder') && addDownload.includes('streamlinkLive ? sortFolders.livestream : previewFolder'));
+  check('Streamlink recordings use timestamped MP4 filenames', addDownload.includes('streamlinkRecordingFileName') && addDownload.includes('${timestamp}_${safeStem}.mp4') && addDownload.includes('name: streamlinkRecordingFileName('));
+  check('direct HTTP Streamlink recordings request native MP4 remux', addDownload.includes('remuxLiveToMp4: true') && typesTs.includes('remuxLiveToMp4?: boolean'));
+
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

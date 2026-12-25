@@ -587,7 +587,7 @@ function smallest(list: Cand[]): Cand | null {
 /** 144p and 240p get the small sound track; see `buildVideoSiteInfo`. */
 const SMALL_SOUND_MAX_HEIGHT = 240;
 
-/** The tallest height the list offers. The default quality stays 1080p, so a taller row is only taken when picked. */
+/** The tallest height the list offers. Best available selects it; fixed quality settings cap the choice. */
 export const MAX_VIDEO_HEIGHT = 2160;
 
 /** What "best" has always meant (the playlist chip, jobs saved by an older build): up to 1080p, never 4K unasked. */
@@ -1384,9 +1384,9 @@ export function defaultVideoOption(options: readonly VideoSiteOption[], quality:
   const pictures = options.filter((o) => !o.audioOnly);
   const videos = pictures.some((o) => !o.hdr) ? pictures.filter((o) => !o.hdr) : pictures;
   if (videos.length === 0) return null;
-  const cap = Number(quality);
   const tall = videos.filter((o) => o.height !== null);
-  if (!Number.isFinite(cap) || tall.length === 0) return videos[0];
+  if (quality === 'best' || !Number.isFinite(Number(quality)) || tall.length === 0) return videos[0];
+  const cap = Number(quality);
   const under = tall.filter((o) => (o.height as number) <= cap);
   if (under.length > 0) return under.reduce((a, b) => ((b.height as number) > (a.height as number) ? b : a));
   return tall.reduce((a, b) => ((b.height as number) < (a.height as number) ? b : a));

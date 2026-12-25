@@ -13,6 +13,7 @@ import androidx.media3.common.util.MediaFormatUtil
 import androidx.media3.container.Mp4OrientationData
 import androidx.media3.datasource.FileDataSource
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.inspector.MediaExtractorCompat
 import androidx.media3.muxer.BufferInfo
@@ -518,9 +519,14 @@ object StreamMuxer {
      * MPEG-TS parts: count a key frame that isn't an IDR picture (a stream that opens on a recovery point), or Media3's
      * muxer drops the video until a flagged key frame and a stream that never has one loses all of it.
      */
-    private fun extractors() = DefaultExtractorsFactory().setTsExtractorFlags(
-        DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS,
-    )
+    private fun extractors(): ExtractorsFactory {
+        val defaults = DefaultExtractorsFactory().setTsExtractorFlags(
+            DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS,
+        )
+        // Prefer the compatibility reader only when it sniffs legacy FLV/HEVC (codec ID 12).
+        // Every other input continues through Media3's normal extractor list.
+        return ExtractorsFactory { arrayOf(FlvHevcExtractor(), *defaults.createExtractors()) }
+    }
 
     /** One downloaded part, open for reading. The descriptor must outlive the extractor, which reads through it. */
     private class Part(file: File) : AutoCloseable {
@@ -661,7 +667,9 @@ object StreamMuxer {
                 // A rewrapped stream with no sound track becomes a picture-only mp4.
                 if (aIdx < 0 && !rewrap) throw MuxException("The audio part has no audio track")
                 val aMime = if (aIdx >= 0) mimeOf(ax, aIdx) else null
-                val fits = if (rewrap) canRewrap(mimeOf(vx, vIdx), aMime) else canJoin(mimeOf(vx, vIdx), aMime)
+                val vMime = mimeOf(vx, vIdx)
+                val fits = if (rewrap) canRewrap(vMime, aMime) else canJoin(vMime, aMime)
+                if (rewrap && !fits) Log.w(TAG, "rewrap rejected: video=$vMime audio=$aMime")
                 if (!fits) throw MuxException(CANT_JOIN)
                 vx.selectTrack(vIdx)
                 if (aIdx >= 0) ax.selectTrack(aIdx)
@@ -706,7 +714,13 @@ object StreamMuxer {
                         }
                         val flags = if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
                         val t = ex.sampleTime
-                        if (rewrap && timeJumps(if (source == Source.VIDEO) maxVideoUs else maxAudioUs, t)) throw MuxException(CANT_JOIN)
+                        if (rewrap) {
+                            val previousMax = if (source == Source.VIDEO) maxVideoUs else maxAudioUs
+                            if (timeJumps(previousMax, t)) {
+                                Log.w(TAG, "rewrap rejected: timestamp discontinuity track=$source previous=$previousMax next=$t")
+                                throw MuxException(CANT_JOIN)
+                            }
+                        }
                         muxer.writeSampleData(track, buf, BufferInfo(maxOf(0L, t - base), size, flags))
                         if (source == Source.VIDEO) {
                             videoSamples++

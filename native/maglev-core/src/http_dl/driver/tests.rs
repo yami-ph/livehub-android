@@ -160,6 +160,14 @@ fn options_accept_the_contract_shape() {
 }
 
 #[test]
+fn options_accept_direct_live_mp4_finalization() {
+    let o = parse_options(r#"{"live_recording":true,"remux_live_to_mp4":true,"name":"2026-12-22_23-11-00_TikTok_creator.mp4"}"#).unwrap();
+    assert!(o.live_recording);
+    assert!(o.remux_live_to_mp4);
+    assert_eq!(o.name.as_deref(), Some("2026-12-22_23-11-00_TikTok_creator.mp4"));
+}
+
+#[test]
 fn options_accept_video_site_parts() {
     let o = parse_options(
         r#"{"parts":{"video":{"url":"https://v.test/v","size":1000,"headers":{"User-Agent":"UA"}},"audio":{"url":"https://a.test/a"}},
@@ -578,6 +586,60 @@ async fn the_mark_is_set_only_with_a_page_and_shows_in_the_download_json() {
     assert_eq!(by("a.bin")["from_read"], true);
     assert_eq!(by("b.bin")["from_read"], false);
     assert_eq!(by("c.bin")["from_read"], false);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn live_stream_flag_is_exposed_in_download_snapshots() {
+    let (rt, dir) = (rt(), tmp("live-snapshot"));
+    let d = manager(&rt, &dir, &[]);
+    put(&d, "dl_live", State::Paused(PauseReason::User), |r| {
+        r.stream = Some(StreamRec {
+            kind: StreamKind::Hls,
+            variant_id: "best".into(),
+            audio_id: None,
+            segments_done: 4,
+            segments_total: 0,
+            chunks: 3,
+            live: true,
+        });
+    });
+    let snap = d.snapshots();
+    assert_eq!(snap[0]["stream"]["live"], true);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn stop_live_only_moves_an_active_live_recording_into_verifying() {
+    let (rt, dir) = (rt(), tmp("live-stop"));
+    let d = manager(&rt, &dir, &[]);
+    put(&d, "dl_live", State::Downloading, |r| {
+        r.stream = Some(StreamRec {
+            kind: StreamKind::Hls,
+            variant_id: "best".into(),
+            audio_id: None,
+            segments_done: 4,
+            segments_total: 0,
+            chunks: 3,
+            live: true,
+        });
+    });
+    d.stop_live("dl_live").unwrap();
+    assert_eq!(d.state_of("dl_live"), Some(State::Verifying));
+
+    put(&d, "dl_plain", State::Downloading, |r| {
+        r.stream = Some(StreamRec {
+            kind: StreamKind::Hls,
+            variant_id: "vod".into(),
+            audio_id: None,
+            segments_done: 1,
+            segments_total: 10,
+            chunks: 3,
+            live: false,
+        });
+    });
+    assert_eq!(d.stop_live("dl_plain").unwrap_err().code, ErrorCode::InvalidState);
+    assert_eq!(d.state_of("dl_plain"), Some(State::Downloading));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1701,3 +1763,78 @@ fn a_record_with_no_id_takes_a_short_link_of_its_own_site_and_learns_the_id() {
     assert_eq!(site_of("vm.tiktok.com"), "tiktok.com");
     assert_eq!(site_of("www.bbc.co.uk"), "bbc.co.uk");
 }
+
+#[test]
+fn pausing_a_stream_does_not_overwrite_its_live_sequence_checkpoint() {
+    let dir = tmp("stream_pause_checkpoint");
+    std::fs::create_dir_all(&dir).unwrap();
+    let name = "live.ts";
+    let path = sidecar_path(&dir, name);
+    let mut side = crate::http_dl::sidecar::Sidecar::new("https://cdn.test/live.m3u8", name, None, None);
+    side.stream = Some(crate::http_dl::sidecar::StreamSide {
+        tracks: vec![crate::http_dl::sidecar::TrackSide {
+            done: 7,
+            bytes: 123_456,
+            total: 0,
+            last_len: Some(18_000),
+            next_sequence: Some(9_007),
+        }],
+    });
+    side.save(&path).unwrap();
+
+    let rec = DlRecord {
+        name: name.to_string(),
+        folder: dir.to_string_lossy().into_owned(),
+        stream: Some(StreamRec {
+            kind: StreamKind::Hls,
+            variant_id: "best".to_string(),
+            audio_id: None,
+            segments_done: 7,
+            segments_total: 0,
+            chunks: 3,
+            live: true,
+        }),
+        ..DlRecord::default()
+    };
+    write_record_sidecar(&rec, &Live::default());
+
+    let saved = crate::http_dl::sidecar::Sidecar::load(&path).unwrap();
+    assert_eq!(saved.stream.unwrap().tracks[0].next_sequence, Some(9_007));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn removing_a_download_while_keeping_its_file_keeps_the_sidecar() {
+    let dir = tmp("remove_keep_sidecar");
+    std::fs::create_dir_all(&dir).unwrap();
+    let name = "live.ts";
+    let part = part_path(&dir, name);
+    std::fs::write(&part, b"partial stream").unwrap();
+    let side_path = sidecar_path(&dir, name);
+    let side = crate::http_dl::sidecar::Sidecar::new("https://cdn.test/live.m3u8", name, None, None);
+    side.save(&side_path).unwrap();
+    let rec = DlRecord {
+        name: name.to_string(),
+        folder: dir.to_string_lossy().into_owned(),
+        stream: Some(StreamRec {
+            kind: StreamKind::Hls,
+            variant_id: "best".to_string(),
+            audio_id: None,
+            segments_done: 1,
+            segments_total: 0,
+            chunks: 1,
+            live: true,
+        }),
+        ..DlRecord::default()
+    };
+
+    delete_files(&rec, false, false);
+
+    assert!(part.is_file());
+    assert!(side_path.is_file());
+    delete_files(&rec, true, false);
+    assert!(!part.exists());
+    assert!(!side_path.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+

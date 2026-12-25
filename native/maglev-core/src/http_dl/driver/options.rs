@@ -69,6 +69,10 @@ pub struct DownloadOptions {
     pub origin: Option<String>,
     /// Save an HLS or DASH stream: which variant and audio track.
     pub stream: Option<StreamSpec>,
+    /// A live recording carried over a direct HTTP response rather than a segmented playlist.
+    pub live_recording: bool,
+    /// Rewrap a Streamlink live recording (direct HTTP or segmented HLS) into MP4 after Pause/Stop finalizes it.
+    pub remux_live_to_mp4: bool,
     /// Save a video and an audio file from a video site and join them. Not with `stream`.
     pub parts: Option<PartsSpec>,
     /// How many stream chunks (segments, or ranges of a joined pair) are fetched at once, 1 to 12. Left out: 6.

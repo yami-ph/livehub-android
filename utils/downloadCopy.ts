@@ -20,6 +20,7 @@ import type { DebridService } from 'maglev-engine';
 export type DownloadTone = 'muted' | 'accent' | 'danger' | 'download';
 export type DownloadActionKind =
   | 'pause'
+  | 'stopRecording'
   | 'resume'
   | 'resumeAnyway'
   | 'retry'
@@ -456,6 +457,7 @@ export function downloadCaption(d: DownloadSnapshot, ctx: BlockContext = {}): st
 
 const A = {
   pause: { kind: 'pause', icon: 'pause', label: 'Pause' },
+  stopRecording: { kind: 'stopRecording', icon: 'pause', label: 'Stop recording' },
   resume: { kind: 'resume', icon: 'play', label: 'Resume' },
   resumeAnyway: { kind: 'resumeAnyway', icon: 'play', label: 'Resume anyway' },
   resumeMobile: { kind: 'resumeAnyway', icon: 'play', label: 'Download now on mobile data' },
@@ -484,6 +486,8 @@ export function downloadActions(d: DownloadSnapshot, ctx: BlockContext = {}): Do
   if (d.debridJobId && needsFreshDebridLink(d)) return [A.debridFresh];
   switch (d.state) {
     case 'downloading':
+      // A live recording can be paused and resumed; Stop recording remains a separate finalizing action.
+      return d.liveRecording || d.stream?.live ? [A.pause, A.stopRecording] : [A.pause];
     case 'queued':
       return [A.pause];
     case 'paused': {

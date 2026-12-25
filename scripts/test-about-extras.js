@@ -19,7 +19,7 @@ const exists = (p) => fs.existsSync(path.join(root, p));
 
 (async () => {
   const app = JSON.parse(read('app.json')).expo;
-  check('app.json extra.homepage is the Maglev page', app.extra && app.extra.homepage === 'https://harshdayal.dev/maglev');
+  check('app.json extra.homepage is the LiveHub repository', app.extra && app.extra.homepage === 'https://github.com/yami-ph/livehub-android');
   check('app.json extra.privacyUrl is the Maglev privacy page', app.extra && app.extra.privacyUrl === 'https://harshdayal.dev/maglev/privacy');
 
   const licenceFile = read('LICENSE');

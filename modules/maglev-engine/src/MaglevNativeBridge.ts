@@ -78,6 +78,12 @@ import type {
   CookiesFileInfo,
   VideoQueue,
   VideoJob,
+  PythonRuntimeProbeResult,
+  StreamlinkRuntimeProbeResult,
+  StreamlinkNativeImportProbeResult,
+  StreamlinkSmokeTestResult,
+  StreamlinkLiveTestResult,
+  StreamlinkLiveResolveResult,
 } from './MaglevEngine.types.ts';
 import { subtitleError } from './MaglevEngine.types.ts';
 import type { MaglevSettings } from './MaglevSettings.types.ts';
@@ -195,7 +201,7 @@ const USER_ACTION_METHODS: readonly string[] = [
   // Limits
   'setGlobalLimits', 'setTorrentLimits', 'setTorrentStopWhenDone', 'setDownloadLimits',
   // Link downloads
-  'pauseDownload', 'resumeDownload', 'resumeDownloadAnyway', 'resolveExistingDownload', 'retryDownload', 'removeDownload',
+  'pauseDownload', 'stopLiveRecording', 'resumeDownload', 'resumeDownloadAnyway', 'resolveExistingDownload', 'retryDownload', 'removeDownload',
   'allowLanHost', 'refreshDownloadUrl',
   // Debrid: sign-in, lookups and everything that changes a job
   'debridConnectStart', 'debridConnectPoll', 'debridSaveKey', 'debridCheck', 'addDebridTorrent', 'debridJobAction',
@@ -903,6 +909,41 @@ export class MaglevEngineBridge implements MaglevEngineApi {
     if (!sim) return Promise.resolve(unavailable("Video sites aren't available in this build.", 'VIDEO_SITES_UNAVAILABLE') as EngineResult<{}>);
     return sim.videoWorkCancel(id);
   }
+  public async pythonRuntimeProbe(): Promise<PythonRuntimeProbeResult> {
+    if (!NativeModule || typeof NativeModule.pythonRuntimeProbe !== 'function') {
+      return { ok: false, stage: 'unavailable', message: 'Python runtime diagnostic is not available in this build.' };
+    }
+    try {
+      return await NativeModule.pythonRuntimeProbe() as PythonRuntimeProbeResult;
+    } catch (error) {
+      return { ok: false, stage: 'bridge', message: error instanceof Error ? error.message : String(error) };
+    }
+  }
+  public async streamlinkRuntimeProbe(): Promise<StreamlinkRuntimeProbeResult> {
+    if (!NativeModule || typeof NativeModule.streamlinkRuntimeProbe !== 'function') return { ok: false, stage: 'unavailable', message: 'Streamlink runtime check is not available in this build.' };
+    try { return await NativeModule.streamlinkRuntimeProbe() as StreamlinkRuntimeProbeResult; }
+    catch (error) { return { ok: false, stage: 'bridge', message: error instanceof Error ? error.message : String(error) }; }
+  }
+  public async streamlinkNativeImportProbe(): Promise<StreamlinkNativeImportProbeResult> {
+    if (!NativeModule || typeof NativeModule.streamlinkNativeImportProbe !== 'function') return { ok: false, stage: 'unavailable', message: 'Streamlink native import test is not available in this build.' };
+    try { return await NativeModule.streamlinkNativeImportProbe() as StreamlinkNativeImportProbeResult; }
+    catch (error) { return { ok: false, stage: 'bridge', message: error instanceof Error ? error.message : String(error) }; }
+  }
+  public async streamlinkSmokeTest(): Promise<StreamlinkSmokeTestResult> {
+    if (!NativeModule || typeof NativeModule.streamlinkSmokeTest !== 'function') return { ok: false, stage: 'unavailable', message: 'Streamlink local HLS test is not available in this build.' };
+    try { return await NativeModule.streamlinkSmokeTest() as StreamlinkSmokeTestResult; }
+    catch (error) { return { ok: false, stage: 'bridge', message: error instanceof Error ? error.message : String(error) }; }
+  }
+  public async streamlinkLiveTest(url: string): Promise<StreamlinkLiveTestResult> {
+    if (!NativeModule || typeof NativeModule.streamlinkLiveTest !== 'function') return { ok: false, stage: 'unavailable', message: 'Streamlink live URL test is not available in this build.' };
+    try { return await NativeModule.streamlinkLiveTest(url) as StreamlinkLiveTestResult; }
+    catch (error) { return { ok: false, stage: 'bridge', message: error instanceof Error ? error.message : String(error) }; }
+  }
+  public async streamlinkLiveResolve(url: string): Promise<StreamlinkLiveResolveResult> {
+    if (!NativeModule || typeof NativeModule.streamlinkLiveResolve !== 'function') return { ok: false, stage: 'unavailable', message: 'Streamlink live recording is not available in this build.' };
+    try { return await NativeModule.streamlinkLiveResolve(url) as StreamlinkLiveResolveResult; }
+    catch (error) { return { ok: false, stage: 'bridge', message: error instanceof Error ? error.message : String(error) }; }
+  }
   public async videoSitesVersion(): Promise<string | null> {
     if (!NativeModule || typeof NativeModule.videoSitesVersion !== 'function') return null;
     try {
@@ -974,6 +1015,9 @@ export class MaglevEngineBridge implements MaglevEngineApi {
   }
   public pauseDownload(id: string): Promise<EngineResult> {
     return this.route('pauseDownload', id);
+  }
+  public stopLiveRecording(id: string): Promise<EngineResult> {
+    return this.route('stopLiveRecording', id);
   }
   public resumeDownload(id: string): Promise<ResumeResult> {
     return this.route('resumeDownload', id);

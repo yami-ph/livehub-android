@@ -146,6 +146,10 @@ pub enum Event {
     NetErr,
     SlotFree { gov_allows: bool },
     UserPause,
+    /// Pause a live segmented stream without aborting its writer; it flushes the current segment checkpoint first.
+    UserPauseStream,
+    /// Stop a live recording and proceed to finalization without aborting its writer task.
+    UserStop,
     GovBlock(PauseReason),
     GovClear(PauseReason),
     UserResume,
@@ -317,6 +321,12 @@ pub fn step(state: State, event: Event) -> (State, Vec<Effect>) {
         (S::Downloading, E::UserPause) => {
             (S::Paused(PauseReason::User), vec![Effect::CancelTasks, Effect::FlushSidecar])
         }
+        // Segmented live streams observe Paused at the next segment boundary, then sync data and persist the
+        // sequence checkpoint before their task exits. Aborting here can leave a stale checkpoint and lose progress.
+        (S::Downloading, E::UserPauseStream) => (S::Paused(PauseReason::User), vec![Effect::Persist]),
+        // A live recording's task observes Verifying, flushes its stream checkpoint, and enters finalization.
+        // Unlike Pause, this must not abort the task or discard the already written segments.
+        (S::Downloading, E::UserStop) => (S::Verifying, vec![Effect::Persist]),
         (S::Downloading, E::GovBlock(r)) => {
             (S::Paused(r), vec![Effect::CancelTasks, Effect::FlushSidecar])
         }
@@ -937,6 +947,19 @@ mod tests {
     }
 
     #[test]
+    fn pausing_a_live_segmented_stream_does_not_abort_its_checkpoint_writer() {
+        assert_eq!(
+            step(S::Downloading, E::UserPauseStream),
+            (S::Paused(PauseReason::User), vec![F::Persist])
+        );
+        // Ordinary downloads retain their immediate cancellation behavior.
+        assert_eq!(
+            step(S::Downloading, E::UserPause),
+            (S::Paused(PauseReason::User), vec![F::CancelTasks, F::FlushSidecar])
+        );
+    }
+
+    #[test]
     fn user_pause_takes_over_a_governance_pause_and_survives_the_clear() {
         for r in [PauseReason::Network, PauseReason::Offline, PauseReason::Battery, PauseReason::Schedule, PauseReason::Storage] {
             let (s1, fx) = step(S::Paused(r), E::UserPause);
@@ -1015,4 +1038,13 @@ mod tests {
         // A plain Retry still refuses a finished download.
         assert_eq!(step(S::Finished, E::UserRetry), (S::Finished, vec![]));
     }
+
+    #[test]
+    fn user_stop_moves_downloading_to_verifying_without_cancelling_writer() {
+        assert_eq!(
+            step(S::Downloading, E::UserStop),
+            (S::Verifying, vec![F::Persist])
+        );
+    }
+
 }

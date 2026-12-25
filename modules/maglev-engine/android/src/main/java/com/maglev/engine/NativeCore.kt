@@ -104,6 +104,8 @@ object NativeCore {
     @JvmStatic external fun nativeProbeUrl(url: String, optionsJson: String, timeoutMs: Long): String
     @JvmStatic external fun nativeAddDownload(url: String, optionsJson: String): String
     @JvmStatic external fun nativePauseDownload(id: String): String
+    /** Gracefully ends an active live recording and finalizes its saved segments. */
+    @JvmStatic external fun nativeStopLiveRecording(id: String): String
     @JvmStatic external fun nativeResumeDownload(id: String): String
     @JvmStatic external fun nativeResumeDownloadAnyway(id: String): String
     @JvmStatic external fun nativeResolveExistingDownload(id: String, action: String): String

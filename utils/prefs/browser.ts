@@ -135,8 +135,8 @@ export interface BrowserPrefs {
 }
 
 /** Quality a stream starts on. 'ask' preselects nothing, so the user picks in the stream sheet. */
-export type StreamQuality = '2160' | '1440' | '1080' | '720' | '480' | '360' | 'ask';
-export const STREAM_QUALITIES: readonly StreamQuality[] = ['2160', '1440', '1080', '720', '480', '360', 'ask'];
+export type StreamQuality = 'best' | '2160' | '1440' | '1080' | '720' | '480' | '360' | 'ask';
+export const STREAM_QUALITIES: readonly StreamQuality[] = ['best', '2160', '1440', '1080', '720', '480', '360', 'ask'];
 
 export type VideoType = 'video' | 'audio';
 export const VIDEO_TYPES: readonly VideoType[] = ['video', 'audio'];
@@ -193,7 +193,7 @@ export function defaultBrowserPrefs(): BrowserPrefs {
     darkPages: true,
     showFrequentSites: true,
     showBookmarksOnStart: true,
-    streamQuality: '1080',
+    streamQuality: 'best',
     videoType: 'video',
     soundLanguage: 'original',
     audioQuality: 'best',
@@ -287,7 +287,7 @@ export function normalizeBrowserPrefs(raw: unknown): BrowserPrefs {
     darkPages: o.darkPages !== false,
     showFrequentSites: o.showFrequentSites !== false,
     showBookmarksOnStart: o.showBookmarksOnStart !== false,
-    // The old "best" meant up to 1080p, so it becomes 1080p: nobody starts getting 4K unasked.
+    // Keep Best available as an explicit choice; saved fixed resolutions remain unchanged.
     streamQuality: (STREAM_QUALITIES as readonly unknown[]).includes(o.streamQuality) ? (o.streamQuality as StreamQuality) : d.streamQuality,
     videoType: (VIDEO_TYPES as readonly unknown[]).includes(o.videoType) ? (o.videoType as VideoType) : d.videoType,
     soundLanguage: (SOUND_LANGUAGES as readonly unknown[]).includes(o.soundLanguage) ? (o.soundLanguage as SoundLanguage) : d.soundLanguage,

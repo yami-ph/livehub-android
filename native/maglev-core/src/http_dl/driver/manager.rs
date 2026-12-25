@@ -206,12 +206,16 @@ impl Downloads {
         name: Option<&str>,
         content_type: Option<&str>,
         extract_audio: bool,
+        is_live_recording: bool,
         is_stream: bool,
     ) -> Option<String> {
         let cfg = match frozen {
             Some(f) => crate::config::SortByTypeConfig { folders: f.clone(), ..self.sort_config.lock().clone() },
             None => self.sort_config.lock().clone(),
         };
+        if is_live_recording {
+            return Some(cfg.folders.folder_for(crate::sort::Category::Livestream).to_string());
+        }
         if let Some(raw) = category.map(str::trim).filter(|s| !s.is_empty()) {
             if let Some(cat) = crate::sort::Category::from_id(raw) {
                 return Some(cfg.folders.folder_for(cat).to_string());

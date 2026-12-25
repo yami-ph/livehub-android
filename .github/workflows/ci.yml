@@ -14,8 +14,8 @@ on:
   # key in android-test-key/. Only the job `sign` holds the release key, through the `release-signing` environment,
   # which GitHub opens only to the main and dev branches (and v* tags in release-apk.yml). It runs on pushes to main
   # and dev and re-signs the test-signed build with apksigner, without running any of the repository's build code.
-  # Pull requests (forks included) and every other branch build com.maglev.pr ("Maglev PR", plugins/withPrBuild.js),
-  # which installs next to the real app. A pull request into main builds com.maglev so main can re-sign its bytes.
+  # Pull requests (forks included) and every other branch build com.livehub.android.pr ("LiveHub PR", plugins/withPrBuild.js),
+  # which installs next to the real app. A pull request into main builds com.livehub.android so main can re-sign its bytes.
   push:
     branches: [main, dev]
     paths-ignore: ['**/*.md', 'docs/**', 'screens/**', 'LICENSE']
@@ -31,7 +31,7 @@ on:
   workflow_dispatch:
     inputs:
       apk:
-        description: 'Build the APK (com.maglev.pr on a branch) so it can be installed on a phone'
+        description: 'Build the APK (com.livehub.android.pr on a branch) so it can be installed on a phone'
         type: boolean
         default: true
       accrescent:
@@ -301,7 +301,7 @@ jobs:
         run: node scripts/eval-assistant/run.js --fake
 
   # On a push to main: if this merge commit has exactly the tree of the pull request it came from, and that
-  # pull request's CI (base main) passed, the job `sign` re-signs that run's test-signed com.maglev APKs
+  # pull request's CI (base main) passed, the job `sign` re-signs that run's test-signed com.livehub.android APKs
   # instead of building them again, and Models is skipped (that run checked every model on this tree). Otherwise main
   # builds and checks the models itself. This job only looks; it downloads nothing.
   reuse:
@@ -340,7 +340,7 @@ jobs:
             --json databaseId --jq '.[0].databaseId // empty') || RUN=""
           if [ -z "$RUN" ]; then echo "Not reusing: no successful pull request CI run for $HEAD2"; exit 0; fi
           echo "Pull request CI run: $RUN"
-          # A pull request into main builds com.maglev with the test key and uploads these two for main to re-sign.
+          # A pull request into main builds com.livehub.android with the test key and uploads these two for main to re-sign.
           # Runs from before that change uploaded release-signed `apks` instead; they are not reused.
           LIVE=$(gh api "repos/$GH_REPO/actions/runs/$RUN/artifacts" --paginate \
             --jq '.artifacts[] | select(.name == "apks-to-sign" and (.expired | not)) | .name' | sort -u | wc -l)
@@ -363,7 +363,7 @@ jobs:
       cache-so: true
       # The Cargo caches: pushes to dev and main only, as in Rust tests (the 10 GB cap).
       save-cache: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') }}
-      # Pushes to dev and main, pull requests into main and the nightly run build all three ABIs; com.maglev.pr builds
+      # Pushes to dev and main, pull requests into main and the nightly run build all three ABIs; com.livehub.android.pr builds
       # (pull requests into dev and other branches, runs by hand) build arm64 only. Same rule as MAGLEV_ABIS in `apk`.
       abis: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.base_ref == 'main') && 'arm64-v8a,armeabi-v7a,x86_64' || 'arm64-v8a' }}
 
@@ -377,16 +377,16 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       GRADLE_OPTS: "-Xmx4g -Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.caching=true"
-      # com.maglev.pr builds (pull requests into dev and other branches, runs by hand) build arm64 only, with no
+      # com.livehub.android.pr builds (pull requests into dev and other branches, runs by hand) build arm64 only, with no
       # universal APK (plugins/withAbiSplits.js). Pushes to dev and main, pull requests into main and the nightly run
       # build all three plus the universal APK: main reuses a pull request's set when nothing changed (job reuse), and
       # release-apk.yml reuses main's `apks` artifact (app-{universal,arm64-v8a,armeabi-v7a,x86_64}-release.apk).
       MAGLEV_ABIS: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.base_ref == 'main') && 'arm64-v8a,armeabi-v7a,x86_64' || 'arm64-v8a' }}
-      # "release" (com.maglev) for pushes to main and dev, which the job `sign` re-signs, and for pull requests into
-      # main, which main re-signs. "pr" (com.maglev.pr, with the debug hooks of plugins/withPrBuild.js) for everything else:
+      # "release" (com.livehub.android) for pushes to main and dev, which the job `sign` re-signs, and for pull requests into
+      # main, which main re-signs. "pr" (com.livehub.android.pr, with the debug hooks of plugins/withPrBuild.js) for everything else:
       # every pull request whose base is not main (dev, feature branches, forks) and every run by hand.
-      # How much debugging a com.maglev.pr build carries (plugins/withPrBuild.js): off (label apk-debug-off), on (the default,
-      # today's hooks) or trace (label apk-debug-trace). Both labels: trace wins. Builds of com.maglev are always off.
+      # How much debugging a com.livehub.android.pr build carries (plugins/withPrBuild.js): off (label apk-debug-off), on (the default,
+      # today's hooks) or trace (label apk-debug-trace). Both labels: trace wins. Builds of com.livehub.android are always off.
       MAGLEV_DEBUG_LEVEL: ${{ (((github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')) || (github.event_name == 'pull_request' && github.base_ref == 'main')) && 'off') || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'apk-debug-trace') && 'trace') || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'apk-debug-off') && 'off') || 'on' }}
       MAGLEV_APP_VARIANT: ${{ ((github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')) || (github.event_name == 'pull_request' && github.base_ref == 'main')) && 'release' || 'pr' }}
       # Only main, and pull requests into main (which main re-signs), carry the real release versionCode and version
@@ -529,9 +529,9 @@ jobs:
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
           AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n 1)
           TEST_CERT=$(keytool -exportcert -keystore "$MAGLEV_KEYSTORE_PATH" -storepass "$MAGLEV_KEYSTORE_PASSWORD" -alias "$MAGLEV_KEY_ALIAS" | sha256sum | cut -d' ' -f1)
-          WANT_PKG=com.maglev
-          [ "$MAGLEV_APP_VARIANT" = pr ] && WANT_PKG=com.maglev.pr
-          # Debug hooks: none in com.maglev or at level off; both receivers (state dump, actions) at on and trace; the level 2 marker only at trace.
+          WANT_PKG=com.livehub.android
+          [ "$MAGLEV_APP_VARIANT" = pr ] && WANT_PKG=com.livehub.android.pr
+          # Debug hooks: none in com.livehub.android or at level off; both receivers (state dump, actions) at on and trace; the level 2 marker only at trace.
           WANT_RECEIVER=no; WANT_TRACE=no
           if [ "$MAGLEV_APP_VARIANT" = pr ]; then
             [ "$MAGLEV_DEBUG_LEVEL" != off ] && WANT_RECEIVER=yes
@@ -548,7 +548,7 @@ jobs:
             MANIFEST=$("$AAPT2" dump xmltree --file AndroidManifest.xml "$apk")
             HAS_RECEIVER=no; grep -q 'engine.debug.DebugDumpReceiver' <<<"$MANIFEST" && HAS_RECEIVER=yes
             HAS_ACTIONS=no; grep -q 'engine.debug.DebugActionReceiver' <<<"$MANIFEST" && HAS_ACTIONS=yes
-            HAS_ACTION_NAME=no; grep -q 'com.maglev.pr.DEBUG_ACTION' <<<"$MANIFEST" && HAS_ACTION_NAME=yes
+            HAS_ACTION_NAME=no; grep -q 'com.livehub.android.pr.DEBUG_ACTION' <<<"$MANIFEST" && HAS_ACTION_NAME=yes
             HAS_TRACE=no; grep -q 'engine.PR_DEBUG_LEVEL' <<<"$MANIFEST" && HAS_TRACE=yes
             echo "$(basename "$apk"): debug level $MAGLEV_DEBUG_LEVEL, receiver $HAS_RECEIVER, action receiver $HAS_ACTIONS, trace $HAS_TRACE"
             [ "$HAS_RECEIVER" = "$WANT_RECEIVER" ] || { echo "::error::$(basename "$apk") debug receiver is $HAS_RECEIVER, expected $WANT_RECEIVER"; exit 1; }
@@ -644,7 +644,7 @@ jobs:
             done
           done
 
-      # com.maglev.pr builds are final: `apks` is what a tester installs.
+      # com.livehub.android.pr builds are final: `apks` is what a tester installs.
       - name: Upload APKs
         if: env.MAGLEV_APP_VARIANT == 'pr'
         uses: actions/upload-artifact@v7
@@ -665,8 +665,8 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      # com.maglev builds wait for the release key: the job `sign` (pushes to main and dev) or main's `sign` (pull
-      # requests into main) turns them into `apks`. Under another name, so nobody installs a test-signed com.maglev
+      # com.livehub.android builds wait for the release key: the job `sign` (pushes to main and dev) or main's `sign` (pull
+      # requests into main) turns them into `apks`. Under another name, so nobody installs a test-signed com.livehub.android
       # over the real app (Android would refuse it).
       - name: Upload APKs for the release key
         if: env.MAGLEV_APP_VARIANT == 'release'
@@ -696,7 +696,7 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       GRADLE_OPTS: "-Xmx4g -Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.caching=true"
-      # Always all three ABIs and com.maglev, as a release would build them.
+      # Always all three ABIs and com.livehub.android, as a release would build them.
       MAGLEV_ABIS: arm64-v8a,armeabi-v7a,x86_64
       MAGLEV_APP_VARIANT: release
       # The public test key, as in the job `apk`. bundletool ignores the bundle's own signature.
@@ -802,7 +802,7 @@ jobs:
           echo "AAB versionCode $GOT (want $WANT)"
           [ "$GOT" = "$WANT" ] || { echo "::error::AAB versionCode $GOT, expected $WANT"; exit 1; }
           PKG=$(java -jar "$JAR" dump manifest --bundle="$AAB" --xpath /manifest/@package)
-          [ "$PKG" = com.maglev ] || { echo "::error::AAB package $PKG, expected com.maglev"; exit 1; }
+          [ "$PKG" = com.livehub.android ] || { echo "::error::AAB package $PKG, expected com.livehub.android"; exit 1; }
           # The same build-apks release-apk.yml runs with the release key, here with the test key and thrown away, so a
           # bundle bundletool refuses fails here instead of in a release.
           java -jar "$JAR" build-apks --bundle="$AAB" --output="$RUNNER_TEMP/test.apks" \
@@ -820,7 +820,7 @@ jobs:
 
   # The only job in this workflow that holds the release key. It runs on pushes to main and dev, in the
   # `release-signing` environment (whose secrets GitHub releases only to main, dev and v* tags), and re-signs the
-  # test-signed com.maglev build: this run's own, or on main the pull request's (job reuse). It runs no npm, Gradle or
+  # test-signed com.livehub.android build: this run's own, or on main the pull request's (job reuse). It runs no npm, Gradle or
   # other repository build code; it only checks out three files, runs apksigner, and checks the result.
   # Re-signing leaves every file inside the APK as it was (the step below compares them); apksigner replaces the v2
   # and v3 signatures and keeps native libraries 16 KB aligned, exactly as Gradle signs them.
@@ -887,7 +887,7 @@ jobs:
           for abi in universal arm64-v8a armeabi-v7a x86_64; do
             test -f "to-sign/apks-to-sign/app-${abi}-release.apk" || { echo "::error::app-${abi}-release.apk missing"; ls -R to-sign; exit 1; }
           done
-          # Only bytes CI built with the test key, as com.maglev with this commit's versionCodes, get the release key.
+          # Only bytes CI built with the test key, as com.livehub.android with this commit's versionCodes, get the release key.
           for apk in to-sign/apks-to-sign/*.apk; do
             NAME=$(basename "$apk" -release.apk); ABI=${NAME#app-}
             CERT=$("$APKSIGNER" verify --print-certs "$apk" | sed -n 's/^.*certificate SHA-256 digest: //p' | sort -u | paste -sd' ' -)
@@ -895,7 +895,7 @@ jobs:
             CODE=$("$AAPT2" dump badging "$apk" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -n 1)
             echo "$NAME: $PKG, versionCode $CODE, signer $CERT"
             [ "$CERT" = "$TEST_CERT" ] || { echo "::error::$NAME is not signed with the test key"; exit 1; }
-            [ "$PKG" = com.maglev ] || { echo "::error::$NAME is $PKG, expected com.maglev"; exit 1; }
+            [ "$PKG" = com.livehub.android ] || { echo "::error::$NAME is $PKG, expected com.livehub.android"; exit 1; }
             [ "$CODE" = "$((BASE * 10 + ${DIGIT[$ABI]}))" ] || { echo "::error::$NAME has versionCode $CODE"; exit 1; }
           done
 

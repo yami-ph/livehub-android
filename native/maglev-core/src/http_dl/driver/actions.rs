@@ -22,7 +22,7 @@ impl Downloads {
                 return Err(EngineError::new(ErrorCode::InvalidArgument, "Those download options aren't valid"));
             }
             parse_http_url(&p.audio.url)?;
-            opts.stream = Some(StreamSpec { kind: StreamKind::Parts, variant_id: "parts".to_string(), audio_id: None });
+            opts.stream = Some(StreamSpec { kind: StreamKind::Parts, variant_id: "parts".to_string(), audio_id: None, live: false });
         }
         let base_folder = opts
             .folder
@@ -37,12 +37,12 @@ impl Downloads {
         let should_sort = opts.sort.unwrap_or_else(|| self.sort_config.lock().enabled);
         // A playlist or album's own folder. A sorted download puts it inside the type folder once that is known (after the
         // probe); an unsorted one has it now, below the download folder.
-        let subfolder = opts.subfolder.as_deref().map(crate::config::clean_folder_name).filter(|s| !s.is_empty());
+        let subfolder = opts.subfolder.as_deref().map(crate::config::clean_subfolder_path).filter(|s| !s.is_empty());
         let (folder, stored_base, sort_pending, sort_category, sorted_into, sort_fallback) = if should_sort {
             (base_folder.clone(), Some(base_folder.clone()), true, opts.category.clone(), None, false)
         } else if let Some(sub) = subfolder.as_deref() {
             // A folder that can't be made (or a full disk, which the first write reports again) leaves the file in the download folder.
-            match crate::relocate::resolve_type_subfolder(Path::new(&base_folder), sub) {
+            match crate::relocate::resolve_type_subfolder_in(Path::new(&base_folder), "", Some(sub)) {
                 Ok((dir, into, fell_back)) => (dir.to_string_lossy().into_owned(), None, false, None, into, fell_back),
                 Err(_) => (base_folder.clone(), None, false, None, None, false),
             }
@@ -63,9 +63,9 @@ impl Downloads {
         let block = self.first_block();
         let id = {
             let mut inner = self.inner.lock();
-            let want_stream = opts.stream.as_ref().map(|s| (s.variant_id.clone(), s.audio_id.clone()));
+            let want_stream = opts.stream.as_ref().map(|s| (s.variant_id.clone(), s.audio_id.clone(), s.live));
             let same_stream = |r: &DlRecord| {
-                r.stream.as_ref().map(|s| (s.variant_id.clone(), s.audio_id.clone())) == want_stream
+                r.stream.as_ref().map(|s| (s.variant_id.clone(), s.audio_id.clone(), s.live)) == want_stream
             };
             if let Some(existing) = inner.records.values().find(|r| {
                 (same_link(r, &url_str, &folder)
@@ -126,6 +126,9 @@ impl Downloads {
                 sound: opts.sound,
                 stats: opts.stats.clone().and_then(StatsTag::cleaned),
                 extract_audio: opts.extract_audio,
+                live_recording: opts.live_recording || opts.stream.as_ref().is_some_and(|stream| stream.live),
+                // Streamlink live recordings (direct HTTP and segmented HLS) use the verified Android remux after stop.
+                remux_to_mp4: opts.remux_live_to_mp4 && (opts.live_recording || opts.stream.as_ref().is_some_and(|stream| stream.live)),
                 secret_link: opts.secret_link,
                 debrid_job_id: opts.debrid_job_id.clone(),
                 file_key: opts.file_key.clone(),
@@ -153,6 +156,7 @@ impl Downloads {
                     segments_done: 0,
                     segments_total: 0,
                     chunks: opts.stream_chunks.unwrap_or(super::stream::DEFAULT_IN_FLIGHT as u32),
+                    live: s.live,
                 }),
                 ..DlRecord::default()
             };
@@ -210,11 +214,30 @@ impl Downloads {
             _ => false,
         };
         if can {
-            self.update(id, |r, _| {
+            let live_stream = self.update(id, |r, _| {
                 r.start_paused = false;
                 r.allowed_anyway = false;
-            });
-            self.dispatch(id, Event::UserPause);
+                r.state == State::Downloading && (r.live_recording || r.stream.as_ref().is_some_and(|stream| stream.live))
+            }).unwrap_or(false);
+            self.dispatch(id, if live_stream { Event::UserPauseStream } else { Event::UserPause });
+        }
+        Ok(())
+    }
+
+    /// Gracefully stop an active live stream and let its writer task finalize the saved segments.
+    pub fn stop_live(self: &Arc<Self>, id: &str) -> Result<(), EngineError> {
+        if self.state_of(id).is_none() {
+            return Err(EngineError::not_found());
+        }
+        let changed = self.dispatch_if(id, None, None, |rec, _| {
+            if rec.state == State::Downloading && (rec.live_recording || rec.stream.as_ref().is_some_and(|stream| stream.live)) {
+                Some(Event::UserStop)
+            } else {
+                None
+            }
+        });
+        if changed.is_none() {
+            return Err(EngineError::new(ErrorCode::InvalidState, "Only an active live recording can be stopped"));
         }
         Ok(())
     }
@@ -779,6 +802,7 @@ impl Downloads {
                     "from_read": r.from_read,
                     "origin": r.origin,
                     "sound": r.sound,
+                    "live_recording": r.live_recording || r.stream.as_ref().is_some_and(|stream| stream.live),
                     "stats": r.stats,
                     "size": r.size,
                     "downloaded": r.held,
@@ -791,11 +815,12 @@ impl Downloads {
                         0
                     },
                     "down_limit_bps": r.down_limit_bps,
-                    "resumable": r.resumable || r.stream.is_some(),
+                    "resumable": r.resumable || r.stream.is_some() || r.live_recording,
                     "stream": r.stream.as_ref().map(|s| json!({
                         "kind": s.kind,
                         "segments_done": s.segments_done,
                         "segments_total": s.segments_total,
+                        "live": s.live,
                     })),
                     "mux_needed": r.mux_needed && r.state == State::Verifying,
                     "remux_to_mp4": r.remux_to_mp4,

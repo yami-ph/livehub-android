@@ -1887,7 +1887,7 @@ object EngineHost {
         if (!NativeCore.loaded) return null
         val sort = call { NativeCore.nativeGetEffectiveConfig() }["sort_by_type"] as? Map<*, *> ?: return null
         if (sort["enabled"] != true) return null
-        val defaults = mapOf("videos" to "Videos", "music" to "Music", "documents" to "Documents", "archives" to "Archives", "apps" to "Apps", "images" to "Images", "other" to "Other")
+        val defaults = mapOf("videos" to "Videos", "music" to "Music", "documents" to "Documents", "archives" to "Archives", "apps" to "Apps", "images" to "Images", "other" to "Other", "livestream" to "Livestream")
         val fallback = defaults[id] ?: return null
         return ((sort["folders"] as? Map<*, *>)?.get(id) as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: fallback
     }
@@ -3073,6 +3073,7 @@ object EngineHost {
                         }
                     },
                     finish = { id, ok, message ->
+                        if (job.remux && !ok) Log.w(TAG, "rewrap $id: ${message.ifBlank { "MP4 rewrap failed" }}")
                         val told = isOk(call { NativeCore.nativeFinishMux(id, ok, message) })
                         Log.i(TAG, "join $id: engine told ok=$ok accepted=$told, ${SystemClock.elapsedRealtime() - claimedAt} ms after the claim")
                         told
@@ -3231,6 +3232,7 @@ object EngineHost {
     }
 
     fun pauseDownload(id: String) = call { NativeCore.nativePauseDownload(id) }.also { pollNow() }
+    fun stopLiveRecording(id: String) = call { NativeCore.nativeStopLiveRecording(id) }.also { pollNow() }
     fun resumeDownload(id: String) = call { NativeCore.nativeResumeDownload(id) }.also {
         // A failed resume leaves it paused, so Pause all's list must still name it.
         if (isOk(it)) forgetPausedByAll(DownloadNoticeModel.keyOfDownload(id))
@@ -3561,6 +3563,7 @@ object EngineHost {
             "apps" to "Apps",
             "images" to "Images",
             "other" to "Other",
+            "livestream" to "Livestream",
         )
         val configured = if (NativeCore.loaded) {
             val eff = call { NativeCore.nativeGetEffectiveConfig() }

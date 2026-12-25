@@ -178,6 +178,9 @@ pub struct StreamSpec {
     pub variant_id: String,
     #[serde(default, alias = "audioId")]
     pub audio_id: Option<String>,
+    /// The selected HLS media playlist is live and must use the rolling-segment transfer path.
+    #[serde(default)]
+    pub live: bool,
 }
 
 /// One file of `options.parts`: its link and, when the site states it exactly, its size in bytes.
@@ -211,6 +214,9 @@ pub struct StreamRec {
     /// Segments fetched at once for this stream (the Video stream chunks setting when it was added).
     #[serde(default = "default_chunks")]
     pub chunks: u32,
+    /// Live HLS recordings poll the playlist until ENDLIST or user cancellation.
+    #[serde(default)]
+    pub live: bool,
 }
 
 fn default_chunks() -> u32 {
@@ -219,7 +225,7 @@ fn default_chunks() -> u32 {
 
 impl StreamRec {
     pub fn spec(&self) -> StreamSpec {
-        StreamSpec { kind: self.kind, variant_id: self.variant_id.clone(), audio_id: self.audio_id.clone() }
+        StreamSpec { kind: self.kind, variant_id: self.variant_id.clone(), audio_id: self.audio_id.clone(), live: self.live }
     }
 }
 
@@ -281,6 +287,8 @@ pub struct MediaPlan {
     pub duration_sec: f64,
     /// fMP4 / CMAF (has an init segment or `.m4s`-like names). Otherwise MPEG-TS.
     pub fmp4: bool,
+    /// BIGO's proprietary first-two-TS-packet obfuscation seed, from EXT-X-BIGO-WEB-PROTECTION.
+    pub bigo_seed: Option<u32>,
 }
 
 impl MediaPlan {
@@ -456,6 +464,79 @@ async fn fetch_media(ctx: &fetch::ReqCtx, url: &str) -> Result<MediaPlan, Resolv
     Ok(media_of(hls::parse(&text, &final_url)?)?)
 }
 
+/// A live HLS selection resolved to its media playlist. The playlist URL is kept in memory for polling;
+/// the first snapshot is only a starting point and must not be treated as a complete download.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LiveResolved {
+    pub playlist_url: String,
+    pub snapshot: hls::LiveMediaSnapshot,
+    pub height: Option<u32>,
+    pub bandwidth: u64,
+}
+
+/// Resolves one live HLS media playlist without changing the VOD resolver. Master playlists are reduced to the
+/// selected video rendition; separate audio renditions are refused until the live mux path can coordinate them.
+/// Reloads a previously resolved live media playlist. The returned URL is the post-redirect URL to use
+/// for the next poll, and the snapshot is never interpreted as a complete recording unless it carries ENDLIST.
+pub async fn refresh_live_hls(
+    ctx: &fetch::ReqCtx,
+    playlist_url: &str,
+) -> Result<(String, hls::LiveMediaSnapshot), ResolveFail> {
+    let (text, final_url) = fetch::fetch_text(ctx, playlist_url).await?;
+    let snapshot = hls::parse_live_snapshot(&text, &final_url)?;
+    Ok((final_url, snapshot))
+}
+
+pub async fn resolve_live_hls(
+    ctx: &fetch::ReqCtx,
+    url: &str,
+    spec: &StreamSpec,
+) -> Result<LiveResolved, ResolveFail> {
+    if spec.kind != StreamKind::Hls {
+        return Err(StreamError::Unsupported.into());
+    }
+    let (text, final_url) = fetch::fetch_text(ctx, url).await?;
+    // The ordinary parser intentionally rejects live media playlists. Use it only for master playlists.
+    // A direct media playlist must go through the live snapshot parser.
+    if text.lines().any(|line| line.trim_start().starts_with("#EXT-X-STREAM-INF")) {
+        let master = match hls::parse(&text, &final_url)? {
+            hls::Doc::Master(master) => master,
+            hls::Doc::Media(_) => return Err(StreamError::Unsupported.into()),
+        };
+        // Streamlink's "best" selection may still expose a master playlist. Resolve its best video
+        // rendition here rather than assuming the first playlist entry is the highest quality.
+        let selected = if spec.variant_id == "best" {
+            let best = plan::best_hls_variant(&master).ok_or(StreamError::Unsupported)?;
+            let best_spec = StreamSpec {
+                kind: StreamKind::Hls,
+                variant_id: format!("v{}", best.index),
+                audio_id: None,
+                live: true,
+            };
+            plan::select_hls(&master, &best_spec)?
+        } else {
+            plan::select_hls(&master, spec)?
+        };
+        if selected.audio_uri.is_some() {
+            return Err(StreamError::Unsupported.into());
+        }
+        let (media_text, playlist_url) = fetch::fetch_text(ctx, &selected.video_uri).await?;
+        let snapshot = hls::parse_live_snapshot(&media_text, &playlist_url)?;
+        Ok(LiveResolved {
+            playlist_url,
+            snapshot,
+            height: selected.height,
+            bandwidth: selected.bandwidth,
+        })
+    } else {
+        if spec.variant_id != plan::SINGLE_VARIANT_ID && spec.variant_id != "best" {
+            return Err(StreamError::Unsupported.into());
+        }
+        let snapshot = hls::parse_live_snapshot(&text, &final_url)?;
+        Ok(LiveResolved { playlist_url: final_url, snapshot, height: None, bandwidth: 0 })
+    }
+}
+
 fn track_of(role: TrackRole, plan: &MediaPlan) -> TrackPlan {
     TrackPlan { role, items: plan.items(), fmp4: plan.fmp4 }
 }
@@ -552,6 +633,17 @@ mod tests {
     fn an_old_stream_record_with_no_chunk_count_reads_six() {
         let r: StreamRec = serde_json::from_str(r#"{"kind":"hls","variant_id":"v1","audio_id":null}"#).unwrap();
         assert_eq!(r.chunks, 6);
+    }
+
+    #[test]
+    fn live_stream_flag_is_optional_and_survives_record_round_trips() {
+        let old: StreamRec = serde_json::from_str(r#"{"kind":"hls","variant_id":"v1","audio_id":null}"#).unwrap();
+        assert!(!old.live);
+        let live = StreamRec { live: true, ..old };
+        let encoded = serde_json::to_string(&live).unwrap();
+        let decoded: StreamRec = serde_json::from_str(&encoded).unwrap();
+        assert!(decoded.live);
+        assert!(decoded.spec().live);
     }
 
     #[test]

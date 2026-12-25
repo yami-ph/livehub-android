@@ -102,12 +102,12 @@ object QuickSharePrefs {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_APPEARANCE_MODE, "oled") ?: "oled"
 
     /**
-     * The Video quality setting: "2160p", "1440p", "1080p", "720p", "480p", "360p" or "ask". Before the app ever
-     * pushed one: "1080p". A "best" saved by an older build reads as "1080p", so nobody starts getting 4K unasked.
+     * The Video quality setting: "best", "2160p", "1440p", "1080p", "720p", "480p", "360p" or "ask".
+     * Best selects the highest available format; fixed resolutions cap it.
      */
     fun videoQuality(c: Context): String {
         val v = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_VIDEO_QUALITY, DEFAULT_QUALITY)
-        return if (v == null || v == "best") DEFAULT_QUALITY else v
+        return v ?: DEFAULT_QUALITY
     }
 
     /**
@@ -145,11 +145,11 @@ object QuickSharePrefs {
         )
     }
 
-    private const val DEFAULT_QUALITY = "1080p"
+    private const val DEFAULT_QUALITY = "best"
 
     private val DEBRID_DEFAULTS = setOf("maglev") + DebridService.values().map { it.wire }
     private val MODES = setOf("oled", "dim", "light", "system")
-    private val VIDEO_QUALITIES = setOf("2160p", "1440p", "1080p", "720p", "480p", "360p", "ask")
+    private val VIDEO_QUALITIES = setOf("best", "2160p", "1440p", "1080p", "720p", "480p", "360p", "ask")
     private val VIDEO_TYPES = setOf("video", "audio")
     private val SHARE_ACTIONS = setOf("card", "download")
     private val SOUND_LANGUAGES = setOf("original", "phone")

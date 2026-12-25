@@ -114,6 +114,11 @@ export function useDownloadActions(): DownloadActions {
         case 'pause':
           pause(d.id);
           break;
+        case 'stopRecording':
+          void maglevEngine.stopLiveRecording(d.id).then((res) => {
+            if (!res.ok) showNotice({ message: res.debugMessage || 'Could not stop this recording.' });
+          });
+          break;
         case 'resume':
           resume(d.id);
           break;

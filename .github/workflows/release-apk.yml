@@ -174,7 +174,7 @@ jobs:
             cp "$f" reuse-apks/
           done
           ls -lh reuse-apks
-          # Only APKs that carry the pinned release certificate and the com.maglev package are reused.
+          # Only APKs that carry the pinned release certificate and the com.livehub.android package are reused.
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
           AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n 1)
           RELEASE_CERTS=$(grep -oE '"[0-9a-f]{64}"' modules/maglev-engine/android/src/main/java/com/maglev/engine/update/ReleaseSigner.kt | tr -d '"')
@@ -182,8 +182,8 @@ jobs:
             CERT=$("$APKSIGNER" verify --print-certs "$apk" | sed -n 's/^.*certificate SHA-256 digest: //p' | sort -u | paste -sd' ' -)
             PKG=$("$AAPT2" dump packagename "$apk")
             echo "$(basename "$apk"): $PKG, signer $CERT"
-            if ! echo "$RELEASE_CERTS" | grep -qx "$CERT" || [ "$PKG" != com.maglev ]; then
-              echo "Not reusing: $(basename "$apk") from run $RUN is not com.maglev signed with the release key"; exit 0
+            if ! echo "$RELEASE_CERTS" | grep -qx "$CERT" || [ "$PKG" != com.livehub.android ]; then
+              echo "Not reusing: $(basename "$apk") from run $RUN is not com.livehub.android signed with the release key"; exit 0
             fi
           done
           echo "ready=true" >> "$GITHUB_OUTPUT"

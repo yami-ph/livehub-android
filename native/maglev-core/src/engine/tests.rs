@@ -1934,7 +1934,8 @@ fn new_folder_after_single_file_takeover_mismatch_restores_the_file() {
     let id = added.id;
     let (_, hash) = MaglevEngine::parse_id(&id).unwrap();
     assert_eq!(engine.take_over(&id, &mut PathIo).unwrap(), TakeoverEnd::Done { taken: 0, different: 1 });
-    wait_added(&engine, hash).expect("added after take-over");
+    let added_handle = wait_added(&engine, hash).expect("added after take-over");
+    engine.run(OP_TIMEOUT, added_handle.wait_until_initialized()).unwrap().unwrap();
     engine.set_transfers_allowed(true, STARTUP_HOLD).unwrap();
     engine.meta.lock().update(&id, |m| {
         m.paused_by = Some(HEALTH_FILES_MISMATCH.to_string());
