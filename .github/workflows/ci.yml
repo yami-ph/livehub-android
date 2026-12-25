@@ -14,7 +14,7 @@ on:
   # key in android-test-key/. Only the job `sign` holds the release key, through the `release-signing` environment,
   # which GitHub opens only to the main and dev branches (and v* tags in release-apk.yml). It runs on pushes to main
   # and dev and re-signs the test-signed build with apksigner, without running any of the repository's build code.
-  # Pull requests (forks included) and every other branch build com.maglev.pr ("Maglev PR", plugins/withPrBuild.js),
+  # Pull requests (forks included) and every other branch build com.livehub.android.pr ("Maglev PR", plugins/withPrBuild.js),
   # which installs next to the real app. A pull request into main builds com.maglev so main can re-sign its bytes.
   push:
     branches: [main, dev]
@@ -363,7 +363,7 @@ jobs:
       cache-so: true
       # The Cargo caches: pushes to dev and main only, as in Rust tests (the 10 GB cap).
       save-cache: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') }}
-      # Pushes to dev and main, pull requests into main and the nightly run build all three ABIs; com.maglev.pr builds
+      # Pushes to dev and main, pull requests into main and the nightly run build all three ABIs; com.livehub.android.pr builds
       # (pull requests into dev and other branches, runs by hand) build arm64 only. Same rule as MAGLEV_ABIS in `apk`.
       abis: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.base_ref == 'main') && 'arm64-v8a,armeabi-v7a,x86_64' || 'arm64-v8a' }}
 
@@ -377,7 +377,7 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       GRADLE_OPTS: "-Xmx4g -Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.caching=true"
-      # com.maglev.pr builds (pull requests into dev and other branches, runs by hand) build arm64 only, with no
+      # com.livehub.android.pr builds (pull requests into dev and other branches, runs by hand) build arm64 only, with no
       # universal APK (plugins/withAbiSplits.js). Pushes to dev and main, pull requests into main and the nightly run
       # build all three plus the universal APK: main reuses a pull request's set when nothing changed (job reuse), and
       # release-apk.yml reuses main's `apks` artifact (app-{universal,arm64-v8a,armeabi-v7a,x86_64}-release.apk).
@@ -529,8 +529,8 @@ jobs:
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
           AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n 1)
           TEST_CERT=$(keytool -exportcert -keystore "$MAGLEV_KEYSTORE_PATH" -storepass "$MAGLEV_KEYSTORE_PASSWORD" -alias "$MAGLEV_KEY_ALIAS" | sha256sum | cut -d' ' -f1)
-          WANT_PKG=com.maglev
-          [ "$MAGLEV_APP_VARIANT" = pr ] && WANT_PKG=com.maglev.pr
+          WANT_PKG=com.livehub.android
+          [ "$MAGLEV_APP_VARIANT" = pr ] && WANT_PKG=com.livehub.android.pr
           # Debug hooks: none in com.maglev or at level off; both receivers (state dump, actions) at on and trace; the level 2 marker only at trace.
           WANT_RECEIVER=no; WANT_TRACE=no
           if [ "$MAGLEV_APP_VARIANT" = pr ]; then
@@ -644,7 +644,7 @@ jobs:
             done
           done
 
-      # com.maglev.pr builds are final: `apks` is what a tester installs.
+      # com.livehub.android.pr builds are final: `apks` is what a tester installs.
       - name: Upload APKs
         if: env.MAGLEV_APP_VARIANT == 'pr'
         uses: actions/upload-artifact@v7
