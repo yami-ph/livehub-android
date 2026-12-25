@@ -80,6 +80,8 @@ export const notices = {
     noPlayer: 'No video player found. Install VLC or another player.',
     readInfoFailed: "Couldn't read torrent info.",
     apiKeyFailed: "Couldn't save the API key on this device. Try again.",
+    logsCopied: 'Logs copied.',
+    logsCopyFailed: "Couldn't copy logs. Try again.",
   },
   /** context/EngineContext.tsx */
   engine: {
